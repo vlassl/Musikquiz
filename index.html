@@ -13,7 +13,7 @@
 <!--
 ================================================================
   MUSIKQUIZ — "Världens bästa spellista 🤪✨"
-  v0.2 — 2026-07-24
+  v0.3 — 2026-07-24
   Fristående single-file HTML. Ingen server, ingen inloggning,
   inget bygglsteg. Ladda upp som index.html på GitHub Pages.
 
@@ -41,6 +41,17 @@
       mellan spelarna på bordet.
    8. Preview-URL:er cachas i localStorage så laddningen går fort
       andra gången.
+
+  Nytt i v0.3:
+   R1. BUGGFIX: audio.crossOrigin = "anonymous" borttaget. Apples
+       ljudservrar skickar inte alltid CORS-huvuden, och med
+       crossOrigin satt vägrar webblasaren ladda klippet - helt tyst,
+       utan felmeddelande. Media-element behover inte CORS om man
+       bara ska spela upp ljudet.
+   R2. Ljudfel syns nu i granssnittet i stallet for att tiga.
+   R3. Inbyggt LJUDTEST pa startskarmen som visar exakt vilket steg
+       som fallerar (JSONP -> previewUrl -> laddning -> uppspelning).
+   R4. Knapp for att rensa ljudcachen i localStorage.
 
   Roadmap (ej byggt):
    9. Svårighetsgrad: distraktorer från samma artist/genre.
@@ -230,6 +241,17 @@ a{color:inherit;}
 
 .foot{max-width:470px;margin:16px auto 0;text-align:center;font-size:9px;letter-spacing:.1em;
   text-transform:uppercase;opacity:.35;line-height:1.8;}
+.audioMsg{margin:8px 0 0;padding:10px 12px;border-radius:12px;font-size:12.5px;line-height:1.45;
+  background:rgba(255,62,154,.16);border:1px solid rgba(255,62,154,.45);}
+.diag{margin-top:14px;padding:12px;border-radius:16px;background:rgba(0,0,0,.28);
+  border:1px solid rgba(255,255,255,.14);font-family:'Space Mono',monospace;font-size:11px;line-height:1.7;}
+.diag div{display:flex;gap:8px;align-items:flex-start;}
+.diag i{font-style:normal;flex:none;width:14px;}
+.diag .ok{color:var(--cyan);}
+.diag .no{color:var(--pink);}
+.diag small{display:block;opacity:.55;word-break:break-all;font-size:10px;}
+.linkbtn{margin-top:9px;width:100%;padding:11px;border-radius:13px;font-size:12.5px;
+  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);}
 .hidden{display:none !important;}
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01ms !important;animation-duration:.01ms !important;}}
 </style>
@@ -237,7 +259,7 @@ a{color:inherit;}
 <body>
 
 <div class="head">
-  <div class="version">v0.2</div>
+  <div class="version">v0.3</div>
   <div class="wordmark">Musikquiz</div>
   <div class="sub">Världens bästa spellista 🤪✨ · 76 låtar</div>
 </div>
@@ -246,7 +268,7 @@ a{color:inherit;}
 
 <div class="foot">
   Ljudklipp &amp; omslag: Apple Music / Spotify<br>
-  build 2026-07-24 · v0.2
+  build 2026-07-24 · v0.3
 </div>
 
 <script>
@@ -419,10 +441,87 @@ async function resolvePreview(track){
   }
 }
 
+/* OBS: satt ALDRIG crossOrigin har. Apples preview-servrar skickar inte
+   alltid Access-Control-Allow-Origin, och da vagrar webblasaren ladda
+   klippet helt tyst. Ett <audio> som bara ska spelas upp behover ingen CORS. */
 const audio = new Audio();
 audio.preload = "auto";
-audio.crossOrigin = "anonymous";
 let audioUnlocked = false;
+
+audio.addEventListener("error", () => {
+  const e = audio.error;
+  const txt = e ? ({1:"avbruten",2:"natverksfel",3:"avkodningsfel",4:"formatet stods inte / blockerad"}[e.code] || ("kod "+e.code)) : "okant fel";
+  S.audioMsg = "Ljudet gick inte att ladda: " + txt;
+  if(S.screen === "play") render();
+});
+audio.addEventListener("playing", () => { S.audioMsg = ""; });
+
+/* ---- Ljudtest: visar exakt vilket steg som fallerar ---------- */
+async function runDiag(){
+  const t = TRACKS.find(x => x.title === "Espresso") || TRACKS[0];
+  const steps = [];
+  const push = (ok, txt, extra) => { steps.push({ok, txt, extra:extra||""}); S.diag = steps.slice(); render(); };
+
+  push(null, "Testar med: " + t.title + " - " + t.primary);
+
+  let data = null;
+  try{
+    const url = "https://itunes.apple.com/search?media=music&entity=song&limit=12&country=SE&term=" + encodeURIComponent(t.term);
+    data = await jsonp(url);
+    push(true, "1. Kontakt med Apple: OK", (data.resultCount||0) + " traffar");
+  }catch(e){
+    push(false, "1. Kontakt med Apple: MISSLYCKADES", String(e.message||e) +
+      " - beror oftast pa att sidan korts som lokal fil, eller att natet blockerar anropet.");
+    return;
+  }
+
+  const hit = bestMatch(data.results||[], t);
+  if(!hit){
+    push(false, "2. Hittade ingen matchande version", "Sokte pa: " + t.term);
+    return;
+  }
+  push(true, "2. Hittade lat: OK", hit.trackName + " - " + hit.artistName);
+
+  if(!hit.previewUrl){ push(false, "3. Ingen previewUrl i svaret"); return; }
+  push(true, "3. Ljudklipp finns: OK", hit.previewUrl);
+
+  const a = new Audio();
+  a.preload = "auto";
+  a.src = hit.previewUrl;
+  const loaded = await new Promise(res => {
+    let done = false;
+    const to = setTimeout(()=>{ if(!done){done=true;res("timeout");} }, 8000);
+    a.addEventListener("canplay", ()=>{ if(!done){done=true;clearTimeout(to);res(true);} });
+    a.addEventListener("error", ()=>{ if(!done){done=true;clearTimeout(to);
+      const e=a.error; res(e?("kod "+e.code):"fel");} });
+    try{ a.load(); }catch(e){ res("undantag"); }
+  });
+  if(loaded !== true){ push(false, "4. Kunde inte ladda ljudfilen", String(loaded)); return; }
+  push(true, "4. Ljudfilen laddades: OK", Math.round(a.duration||0) + " sekunder");
+
+  try{
+    await a.play();
+    push(true, "5. Uppspelning: OK", "Hor du musik nu? Da fungerar allt.");
+    setTimeout(()=>{ try{ a.pause(); }catch(e){} }, 5000);
+  }catch(err){
+    push(false, "5. Webblasaren stoppade uppspelningen", (err && err.name ? err.name : "") + " " + (err && err.message ? err.message : ""));
+  }
+}
+
+function clearAudioCache(){
+  try{
+    const kill = [];
+    for(let i=0;i<localStorage.length;i++){
+      const k = localStorage.key(i);
+      if(k && (k.indexOf("mq2:prev:")===0 || k.indexOf("mq2:apple:")===0)) kill.push(k);
+    }
+    kill.forEach(k => localStorage.removeItem(k));
+    S.diag = [{ok:true, txt:"Ljudcachen rensad", extra:kill.length + " sparade traffar borttagna"}];
+  }catch(e){
+    S.diag = [{ok:false, txt:"Kunde inte rensa cachen", extra:String(e)}];
+  }
+  render();
+}
 
 /* ============================================================
    5. FRÅGEBYGGE
@@ -466,7 +565,9 @@ const S = {
   locked:[],
   lastPoints:0,
   loadDone:0, loadTotal:0, loadMsg:"",
-  audioFail:false
+  audioFail:false,
+  audioMsg:"",
+  diag:null
 };
 let tileTimer=null, clockTimer=null, clockLeft=0;
 
@@ -512,6 +613,11 @@ function viewSetup(){
     <button class="toggle" id="tbl">Bordsläge — vänd spelare 1 och 2 <b>${S.tableMode?"PÅ":"AV"}</b></button>
 
     <button class="big" id="go">Starta quizet</button>
+    <button class="linkbtn" id="diagBtn">Ljudtest — kolla varför det är tyst</button>
+    <button class="linkbtn" id="clrBtn">Rensa ljudcachen</button>
+    ${S.diag ? `<div class="diag">${S.diag.map(d=>`
+        <div><i class="${d.ok===true?"ok":d.ok===false?"no":""}">${d.ok===true?"✓":d.ok===false?"✗":"·"}</i>
+        <span>${esc(d.txt)}${d.extra?`<small>${esc(d.extra)}</small>`:""}</span></div>`).join("")}</div>` : ""}
     ${best?`<div class="note">Bästa enskilda resultat hittills: ${esc(best)} p</div>`:""}
     <div class="note">Ljudklippen hämtas från Apple Music när quizet startar.
     Det kräver att sidan ligger på en riktig adress (t.ex. GitHub Pages) — öppnad som lokal fil blir det tyst.</div>
@@ -522,6 +628,8 @@ function viewSetup(){
     saveNames(); S.roundLen = +b.dataset.n; render(); };
   $("#tbl").onclick = () => { saveNames(); S.tableMode = !S.tableMode; render(); };
   $("#go").onclick = () => { saveNames(); unlockAudio(); startLoading(); };
+  $("#diagBtn").onclick = () => { unlockAudio(); S.diag = []; render(); runDiag(); };
+  $("#clrBtn").onclick = clearAudioCache;
 }
 function saveNames(){
   document.querySelectorAll("#nm input").forEach(inp=>{
@@ -598,7 +706,8 @@ function startQuestion(){
   clearTimers(); stopAudio();
   S.revealed = 0; S.phase = "idle"; S.buzzer = -1; S.locked = []; S.lastPoints = 0;
   const q = S.questions[S.qi];
-  if(q.preview){ audio.src = q.preview; audio.currentTime = 0; }
+  S.audioMsg = "";
+  if(q.preview){ audio.src = q.preview; try{ audio.load(); }catch(e){} }
   render();
 }
 
@@ -606,7 +715,16 @@ function beginPlayback(){
   const q = S.questions[S.qi];
   S.phase = "playing";
   if(q.preview){
-    try{ audio.currentTime = 0; const p = audio.play(); if(p&&p.catch) p.catch(()=>{}); }catch(e){}
+    try{
+      audio.currentTime = 0;
+      const p = audio.play();
+      if(p && p.catch) p.catch(err => {
+        S.audioMsg = "Webblasaren stoppade uppspelningen (" + (err && err.name ? err.name : "fel") + "). Tryck en gang till.";
+        render();
+      });
+    }catch(e){ S.audioMsg = "Kunde inte starta ljudet."; }
+  } else {
+    S.audioMsg = "Inget ljudklipp for den har latenrad.";
   }
   tickTile();
   render();
@@ -747,6 +865,7 @@ function viewPlay(){
       <span>${S.phase==="revealed" ? "\u00A0" : pointsFor(S.revealed)+" p kvar"}</span>
     </div>
 
+    ${S.audioMsg ? `<div class="audioMsg">${esc(S.audioMsg)}</div>` : ""}
     <h2 class="q">${esc(q.prompt)}${q.hint?`<em>${esc(q.hint)}</em>`:""}</h2>
     ${body}
   `;
