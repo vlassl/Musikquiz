@@ -13,7 +13,7 @@
 <!--
 ================================================================
   MUSIKQUIZ — "Världens bästa spellista 🤪✨"
-  v0.3 — 2026-07-24
+  v0.4 — 2026-07-24
   Fristående single-file HTML. Ingen server, ingen inloggning,
   inget bygglsteg. Ladda upp som index.html på GitHub Pages.
 
@@ -52,6 +52,16 @@
    R3. Inbyggt LJUDTEST pa startskarmen som visar exakt vilket steg
        som fallerar (JSONP -> previewUrl -> laddning -> uppspelning).
    R4. Knapp for att rensa ljudcachen i localStorage.
+
+  Nytt i v0.4:
+   R5. LJUDKALLA BYTT: iTunes -> Deezer (JSONP). Vissa nat blockerade
+       Apples API helt (steg 1 foll). Deezer ger ocksa 30 s MP3.
+   R6. SPOTIFY CONNECT (Premium) via PKCE. Vi har spar-ID for alla
+       latar, sa Spotify spelar exakt ratt spar i full langd pa vald
+       enhet. Automatiskt val: Connect om inloggad + enhet, annars
+       Deezer, annars tyst. Faller Connect mitt i -> Deezer-fallback.
+   R7. Enhetsvaljare (hogtalare/telefon/dator) i granssnittet.
+   R8. Client ID matas in en gang och sparas i localStorage.
 
   Roadmap (ej byggt):
    9. Svårighetsgrad: distraktorer från samma artist/genre.
@@ -241,6 +251,26 @@ a{color:inherit;}
 
 .foot{max-width:470px;margin:16px auto 0;text-align:center;font-size:9px;letter-spacing:.1em;
   text-transform:uppercase;opacity:.35;line-height:1.8;}
+.spanel{padding:12px;border-radius:16px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);margin-bottom:4px;}
+.spanel.on{background:linear-gradient(180deg,rgba(63,224,224,.12),rgba(255,255,255,.03));border-color:rgba(63,224,224,.4);}
+.spanel .cid{width:100%;padding:11px 12px;border-radius:12px;font-family:'Space Mono',monospace;font-size:12px;
+  background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.16);color:var(--paper);margin-bottom:8px;}
+.spanel .cid:focus{outline:2px solid var(--cyan);outline-offset:1px;}
+.sbtn{width:100%;padding:13px;border-radius:13px;font-size:14px;font-weight:700;
+  background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:var(--paper);margin-bottom:6px;}
+.sbtn.login{background:linear-gradient(170deg,#1ed760,#12a851);color:#06210f;border:0;}
+.sbtn.dev{background:rgba(0,0,0,.25);text-align:left;}
+.sbtn.dev b{color:var(--cyan);font-weight:700;}
+.srow{display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:9px;}
+.sdot{width:9px;height:9px;border-radius:50%;background:#1ed760;box-shadow:0 0 8px #1ed760;flex:none;}
+.srow b{flex:1;}
+.slink{background:none;border:0;color:var(--cyan);font-size:12px;text-decoration:underline;padding:4px;}
+.devlist{margin:4px 0 8px;display:grid;gap:5px;}
+.devitem{text-align:left;padding:11px 12px;border-radius:11px;font-size:13px;color:var(--paper);
+  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);}
+.devitem.sel{border-color:var(--cyan);background:rgba(63,224,224,.16);}
+.devitem small{display:block;opacity:.55;font-size:10.5px;margin-top:2px;}
+.hint{font-size:11px;line-height:1.45;opacity:.6;margin-top:2px;}
 .audioMsg{margin:8px 0 0;padding:10px 12px;border-radius:12px;font-size:12.5px;line-height:1.45;
   background:rgba(255,62,154,.16);border:1px solid rgba(255,62,154,.45);}
 .diag{margin-top:14px;padding:12px;border-radius:16px;background:rgba(0,0,0,.28);
@@ -259,7 +289,7 @@ a{color:inherit;}
 <body>
 
 <div class="head">
-  <div class="version">v0.3</div>
+  <div class="version">v0.4</div>
   <div class="wordmark">Musikquiz</div>
   <div class="sub">Världens bästa spellista 🤪✨ · 76 låtar</div>
 </div>
@@ -267,8 +297,8 @@ a{color:inherit;}
 <main class="panel" id="app"></main>
 
 <div class="foot">
-  Ljudklipp &amp; omslag: Apple Music / Spotify<br>
-  build 2026-07-24 · v0.3
+  Ljud: Spotify Premium / Deezer · omslag: Spotify<br>
+  build 2026-07-24 · v0.4
 </div>
 
 <script>
@@ -386,10 +416,19 @@ const norm = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,""
 function store(k,v){ try{ if(v===undefined) return localStorage.getItem(k); localStorage.setItem(k,v);}catch(e){return null;} }
 
 /* ============================================================
-   4. LJUD — iTunes Search API via JSONP
-   Spotifys preview_url är avstängd sedan 2024-11-27, och deras
-   embed visar titel + omslag. Apples söknings-API kräver ingen
-   nyckel och ger en 30 s m4a som vi kan styra själva.
+   4. LJUD — två vägar med automatiskt val
+   ------------------------------------------------------------
+   A) SPOTIFY CONNECT (om inloggad + aktiv enhet finns)
+      Vi har redan spår-ID:t for varje lat, sa vi ber Spotify
+      spela exakt ratt spar i full langd pa vald enhet. Ren
+      REST, inga CORS-problem, funkar i Safari pa iPhone.
+   B) DEEZER-KLIPP (fallback, ingen inloggning)
+      Deezers publika sok-API ger en 30 s MP3. Anropas via JSONP
+      (output=jsonp) sa att CORS inte satter stopp. iTunes-API:t
+      som v0.2-0.3 anvande blockeras av vissa nat (dar tog det stopp).
+   C) TYST (om bade A och B faller) — quizet funkar anda pa omslaget.
+
+   Val sker per fraga: finns Connect-session -> A, annars -> B.
    ============================================================ */
 let jsonpN = 0;
 function jsonp(url, ms=9000){
@@ -406,35 +445,38 @@ function jsonp(url, ms=9000){
   });
 }
 
+/* Deezer: valj basta traff bland resultaten (data[]) */
 function bestMatch(results, track){
   const wantT = norm(track.title.replace(/\([^)]*\)/g,""));
   const wantA = norm(track.primary);
   let best = null, bestScore = -1;
   for(const r of results){
-    if(!r.previewUrl) continue;
-    const t = norm(r.trackName||""), a = norm(r.artistName||"");
+    if(!r.preview) continue;
+    const t = norm(r.title_short || r.title || "");
+    const a = norm((r.artist && r.artist.name) || "");
     let s = 0;
     if(t === wantT) s += 6; else if(t.indexOf(wantT)===0 || wantT.indexOf(t)===0) s += 4;
     else if(t.indexOf(wantT)>=0 || wantT.indexOf(t)>=0) s += 2;
     if(a.indexOf(wantA)>=0 || wantA.indexOf(a)>=0) s += 4;
-    if(/live|karaoke|instrumental|tribute|cover|remix|sped|slowed/.test(t) && !/remix/.test(wantT)) s -= 5;
+    if(/live|karaoke|instrumental|tribute|cover|sped|slowed/.test(t) && !/remix/.test(wantT)) s -= 5;
     if(s > bestScore){ bestScore = s; best = r; }
   }
   return bestScore >= 3 ? best : null;
 }
 
+/* Deezer-klipp via JSONP. output=jsonp -> inget CORS-problem. */
 async function resolvePreview(track){
   const key = "mq2:prev:"+track.sid;
   const cached = store(key);
   if(cached !== null && cached !== undefined) return cached || null;
   try{
-    const url = "https://itunes.apple.com/search?media=music&entity=song&limit=12&country=SE&term="
+    const url = "https://api.deezer.com/search?output=jsonp&limit=12&q="
               + encodeURIComponent(track.term);
     const data = await jsonp(url);
-    const hit = bestMatch(data.results||[], track);
-    const prev = hit ? hit.previewUrl : "";
+    const hit = bestMatch((data && data.data) || [], track);
+    const prev = hit ? hit.preview : "";
     store(key, prev);
-    if(hit && hit.trackViewUrl) store("mq2:apple:"+track.sid, hit.trackViewUrl);
+    if(hit && hit.link) store("mq2:deezer:"+track.sid, hit.link);
     return prev || null;
   }catch(e){
     return null;                       // ingen cache av nätfel
@@ -456,38 +498,168 @@ audio.addEventListener("error", () => {
 });
 audio.addEventListener("playing", () => { S.audioMsg = ""; });
 
+/* ============================================================
+   4b. SPOTIFY CONNECT — PKCE-inloggning + Web API
+   Ingen klienthemlighet i klienten (PKCE). Du fyller i ditt eget
+   Client ID nedan. Redirect-URI ska vara EXAKT sidans adress.
+   ============================================================ */
+const SPOTIFY = {
+  clientId: store("mq2:cid") || "",          // sätts via inställningar
+  scopes: "user-modify-playback-state user-read-playback-state streaming",
+  get redirect(){ return location.origin + location.pathname; }
+};
+
+const b64url = buf => btoa(String.fromCharCode.apply(null, new Uint8Array(buf)))
+  .replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+async function sha256(str){
+  const data = new TextEncoder().encode(str);
+  return crypto.subtle.digest("SHA-256", data);
+}
+function randStr(n){
+  const a = new Uint8Array(n); crypto.getRandomValues(a);
+  return Array.from(a, x => ("0"+(x&0xff).toString(16)).slice(-2)).join("");
+}
+
+const spotify = {
+  token: null, expires: 0,
+
+  loggedIn(){ return !!this.token && Date.now() < this.expires; },
+
+  async beginLogin(){
+    if(!SPOTIFY.clientId){ S.audioMsg = "Fyll i ditt Spotify Client ID först."; render(); return; }
+    const verifier = randStr(64);
+    store("mq2:pkce", verifier);
+    const challenge = b64url(await sha256(verifier));
+    const p = new URLSearchParams({
+      client_id: SPOTIFY.clientId,
+      response_type: "code",
+      redirect_uri: SPOTIFY.redirect,
+      code_challenge_method: "S256",
+      code_challenge: challenge,
+      scope: SPOTIFY.scopes
+    });
+    location.href = "https://accounts.spotify.com/authorize?" + p.toString();
+  },
+
+  /* Fångar ?code=... vid återkomst och byter mot token */
+  async handleRedirect(){
+    const params = new URLSearchParams(location.search);
+    const code = params.get("code");
+    if(!code) return false;
+    const verifier = store("mq2:pkce");
+    history.replaceState({}, "", SPOTIFY.redirect);   // städa bort ?code
+    if(!verifier) return false;
+    try{
+      const body = new URLSearchParams({
+        client_id: SPOTIFY.clientId,
+        grant_type: "authorization_code",
+        code, redirect_uri: SPOTIFY.redirect,
+        code_verifier: verifier
+      });
+      const r = await fetch("https://accounts.spotify.com/api/token", {
+        method:"POST", headers:{"Content-Type":"application/x-www-form-urlencoded"}, body
+      });
+      const d = await r.json();
+      if(d.access_token){ this._save(d); return true; }
+    }catch(e){}
+    return false;
+  },
+
+  _save(d){
+    this.token = d.access_token;
+    this.expires = Date.now() + (d.expires_in||3600)*1000 - 30000;
+    store("mq2:tok", d.access_token);
+    store("mq2:exp", String(this.expires));
+    if(d.refresh_token) store("mq2:ref", d.refresh_token);
+  },
+
+  restore(){
+    const t = store("mq2:tok"), e = parseInt(store("mq2:exp")||"0",10);
+    if(t && Date.now() < e){ this.token = t; this.expires = e; return true; }
+    return false;
+  },
+
+  async refresh(){
+    const ref = store("mq2:ref");
+    if(!ref || !SPOTIFY.clientId) return false;
+    try{
+      const body = new URLSearchParams({
+        client_id: SPOTIFY.clientId, grant_type:"refresh_token", refresh_token: ref
+      });
+      const r = await fetch("https://accounts.spotify.com/api/token", {
+        method:"POST", headers:{"Content-Type":"application/x-www-form-urlencoded"}, body
+      });
+      const d = await r.json();
+      if(d.access_token){ this._save(d); return true; }
+    }catch(e){}
+    return false;
+  },
+
+  async api(path, method="GET", body){
+    if(!this.loggedIn()){ if(!await this.refresh()) throw new Error("ej inloggad"); }
+    const r = await fetch("https://api.spotify.com/v1"+path, {
+      method,
+      headers: { "Authorization":"Bearer "+this.token,
+                 ...(body?{"Content-Type":"application/json"}:{}) },
+      body: body ? JSON.stringify(body) : undefined
+    });
+    if(r.status === 401){ if(await this.refresh()) return this.api(path, method, body); throw new Error("401"); }
+    if(r.status === 204) return null;
+    const txt = await r.text();
+    return txt ? JSON.parse(txt) : null;
+  },
+
+  async devices(){
+    try{ const d = await this.api("/me/player/devices"); return (d && d.devices) || []; }
+    catch(e){ return []; }
+  },
+
+  async play(trackSid, deviceId){
+    const q = deviceId ? ("?device_id="+deviceId) : "";
+    await this.api("/me/player/play"+q, "PUT", { uris:["spotify:track:"+trackSid] });
+  },
+  async pause(){ try{ await this.api("/me/player/pause","PUT"); }catch(e){} }
+};
+
 /* ---- Ljudtest: visar exakt vilket steg som fallerar ---------- */
 async function runDiag(){
   const t = TRACKS.find(x => x.title === "Espresso") || TRACKS[0];
   const steps = [];
   const push = (ok, txt, extra) => { steps.push({ok, txt, extra:extra||""}); S.diag = steps.slice(); render(); };
 
+  // Spotify-status överst
+  if(S.spotifyOn){
+    push(true, "Spotify: inloggad", S.deviceName ? ("spelar på "+S.deviceName) : "ingen enhet vald än");
+  } else {
+    push(null, "Spotify: ej inloggad — testar Deezer-klipp");
+  }
+
   push(null, "Testar med: " + t.title + " - " + t.primary);
 
   let data = null;
   try{
-    const url = "https://itunes.apple.com/search?media=music&entity=song&limit=12&country=SE&term=" + encodeURIComponent(t.term);
+    const url = "https://api.deezer.com/search?output=jsonp&limit=12&q=" + encodeURIComponent(t.term);
     data = await jsonp(url);
-    push(true, "1. Kontakt med Apple: OK", (data.resultCount||0) + " traffar");
+    push(true, "1. Kontakt med Deezer: OK", ((data && data.data && data.data.length)||0) + " traffar");
   }catch(e){
-    push(false, "1. Kontakt med Apple: MISSLYCKADES", String(e.message||e) +
+    push(false, "1. Kontakt med Deezer: MISSLYCKADES", String(e.message||e) +
       " - beror oftast pa att sidan korts som lokal fil, eller att natet blockerar anropet.");
     return;
   }
 
-  const hit = bestMatch(data.results||[], t);
+  const hit = bestMatch((data && data.data)||[], t);
   if(!hit){
     push(false, "2. Hittade ingen matchande version", "Sokte pa: " + t.term);
     return;
   }
-  push(true, "2. Hittade lat: OK", hit.trackName + " - " + hit.artistName);
+  push(true, "2. Hittade lat: OK", hit.title_short + " - " + (hit.artist && hit.artist.name));
 
-  if(!hit.previewUrl){ push(false, "3. Ingen previewUrl i svaret"); return; }
-  push(true, "3. Ljudklipp finns: OK", hit.previewUrl);
+  if(!hit.preview){ push(false, "3. Inget ljudklipp i svaret"); return; }
+  push(true, "3. Ljudklipp finns: OK", hit.preview);
 
   const a = new Audio();
   a.preload = "auto";
-  a.src = hit.previewUrl;
+  a.src = hit.preview;
   const loaded = await new Promise(res => {
     let done = false;
     const to = setTimeout(()=>{ if(!done){done=true;res("timeout");} }, 8000);
@@ -513,7 +685,7 @@ function clearAudioCache(){
     const kill = [];
     for(let i=0;i<localStorage.length;i++){
       const k = localStorage.key(i);
-      if(k && (k.indexOf("mq2:prev:")===0 || k.indexOf("mq2:apple:")===0)) kill.push(k);
+      if(k && (k.indexOf("mq2:prev:")===0 || k.indexOf("mq2:deezer:")===0)) kill.push(k);
     }
     kill.forEach(k => localStorage.removeItem(k));
     S.diag = [{ok:true, txt:"Ljudcachen rensad", extra:kill.length + " sparade traffar borttagna"}];
@@ -567,12 +739,21 @@ const S = {
   loadDone:0, loadTotal:0, loadMsg:"",
   audioFail:false,
   audioMsg:"",
-  diag:null
+  diag:null,
+  spotifyOn:false,       // finns giltig Connect-session
+  devices:[], deviceId:null, deviceName:null,
+  showDevices:false,
+  source:null            // "spotify" | "deezer" | null, gäller aktuell fråga
 };
 let tileTimer=null, clockTimer=null, clockLeft=0;
 
 function clearTimers(){ clearTimeout(tileTimer); clearInterval(clockTimer); tileTimer=clockTimer=null; }
-function stopAudio(){ try{ audio.pause(); }catch(e){} }
+
+/* Stoppar bägge ljudvägarna oavsett vilken som är igång */
+function stopAudio(){
+  try{ audio.pause(); }catch(e){}
+  if(S.spotifyOn) spotify.pause();
+}
 
 /* ============================================================
    7. VYER
@@ -612,6 +793,9 @@ function viewSetup(){
 
     <button class="toggle" id="tbl">Bordsläge — vänd spelare 1 och 2 <b>${S.tableMode?"PÅ":"AV"}</b></button>
 
+    <div class="label">Ljud</div>
+    ${spotifyPanel()}
+
     <button class="big" id="go">Starta quizet</button>
     <button class="linkbtn" id="diagBtn">Ljudtest — kolla varför det är tyst</button>
     <button class="linkbtn" id="clrBtn">Rensa ljudcachen</button>
@@ -619,8 +803,9 @@ function viewSetup(){
         <div><i class="${d.ok===true?"ok":d.ok===false?"no":""}">${d.ok===true?"✓":d.ok===false?"✗":"·"}</i>
         <span>${esc(d.txt)}${d.extra?`<small>${esc(d.extra)}</small>`:""}</span></div>`).join("")}</div>` : ""}
     ${best?`<div class="note">Bästa enskilda resultat hittills: ${esc(best)} p</div>`:""}
-    <div class="note">Ljudklippen hämtas från Apple Music när quizet startar.
-    Det kräver att sidan ligger på en riktig adress (t.ex. GitHub Pages) — öppnad som lokal fil blir det tyst.</div>
+    <div class="note">Med Spotify Premium spelas hela låten på vald enhet. Utan inloggning
+    används 30-sekunders klipp från Deezer. Sidan måste ligga på en riktig adress (GitHub Pages),
+    inte öppnas som lokal fil.</div>
   `;
   $("#pc").onclick = e => { const b=e.target.closest("[data-n]"); if(!b) return;
     saveNames(); S.playerCount = +b.dataset.n; render(); };
@@ -630,12 +815,94 @@ function viewSetup(){
   $("#go").onclick = () => { saveNames(); unlockAudio(); startLoading(); };
   $("#diagBtn").onclick = () => { unlockAudio(); S.diag = []; render(); runDiag(); };
   $("#clrBtn").onclick = clearAudioCache;
+  wireSpotifyPanel();
+}
+
+/* --- Spotify-panel på startskärmen --- */
+function spotifyPanel(){
+  if(!S.spotifyOn){
+    return `
+      <div class="spanel">
+        ${SPOTIFY.clientId ? "" : `
+          <input class="cid" id="cid" type="text" placeholder="Spotify Client ID"
+                 value="${esc(SPOTIFY.clientId)}" autocapitalize="off" autocorrect="off" spellcheck="false">
+          <div class="hint">Klistra in ditt Client ID en gång. Skapas gratis på developer.spotify.com — se anvisningen jag skickar.</div>`}
+        <button class="sbtn login" id="sLogin">Logga in med Spotify Premium</button>
+        <div class="hint">Frivilligt. Hoppa över för att spela med Deezer-klipp direkt.</div>
+      </div>`;
+  }
+  const dev = S.deviceName ? esc(S.deviceName) : "ingen enhet vald";
+  return `
+    <div class="spanel on">
+      <div class="srow"><span class="sdot"></span><b>Inloggad på Spotify</b>
+        <button class="slink" id="sOut">Logga ut</button></div>
+      <button class="sbtn dev" id="sDev">Spelar på: <b>${dev}</b> ▾</button>
+      ${S.showDevices ? `
+        <div class="devlist">
+          ${S.devices.length ? S.devices.map(d=>`
+            <button class="devitem ${d.id===S.deviceId?"sel":""}" data-id="${esc(d.id)}" data-name="${esc(d.name)}">
+              ${esc(d.name)} <small>${esc(d.type)}${d.is_active?" · aktiv":""}</small>
+            </button>`).join("") : `<div class="hint">Inga enheter hittades. Starta Spotify på en telefon, dator eller högtalare och tryck uppdatera.</div>`}
+          <button class="slink" id="sRefresh">Uppdatera listan</button>
+        </div>` : ""}
+      <div class="hint">Ingen enhet? Öppna Spotify-appen på telefonen eller en högtalare, spela något en sekund, och uppdatera.</div>
+    </div>`;
+}
+
+function wireSpotifyPanel(){
+  const cid = $("#cid"); if(cid) cid.onchange = e => saveClientId(e.target.value);
+  const login = $("#sLogin");
+  if(login) login.onclick = () => { if(cid) saveClientId(cid.value); spotify.beginLogin(); };
+  const out = $("#sOut"); if(out) out.onclick = spotifyLogout;
+  const dev = $("#sDev"); if(dev) dev.onclick = async () => { S.showDevices = !S.showDevices;
+    if(S.showDevices) await refreshDevices(false); render(); };
+  const refresh = $("#sRefresh"); if(refresh) refresh.onclick = async () => { await refreshDevices(false); render(); };
+  const list = $(".devlist");
+  if(list) list.onclick = e => { const b=e.target.closest("[data-id]"); if(b) pickDevice(b.dataset.id, b.dataset.name); };
 }
 function saveNames(){
   document.querySelectorAll("#nm input").forEach(inp=>{
     const v = inp.value.trim();
     S.names[+inp.dataset.i] = v || ("Spelare "+(+inp.dataset.i+1));
   });
+}
+
+/* Hämtar Spotify-enheter och väljer en om ingen är vald.
+   autoPick=true väljer den aktiva enheten, annars den första. */
+async function refreshDevices(autoPick){
+  if(!S.spotifyOn) return;
+  const list = await spotify.devices();
+  S.devices = list;
+  if(list.length){
+    const active = list.find(d=>d.is_active);
+    if(autoPick && !S.deviceId){
+      const chosen = active || list[0];
+      S.deviceId = chosen.id; S.deviceName = chosen.name;
+    } else if(S.deviceId && !list.some(d=>d.id===S.deviceId)){
+      // vald enhet försvann
+      const chosen = active || list[0];
+      S.deviceId = chosen.id; S.deviceName = chosen.name;
+    }
+  } else {
+    S.deviceId = null; S.deviceName = null;
+  }
+}
+
+function pickDevice(id, name){
+  S.deviceId = id; S.deviceName = name; S.showDevices = false; render();
+}
+
+async function spotifyLogout(){
+  spotify.token = null; spotify.expires = 0;
+  ["mq2:tok","mq2:exp","mq2:ref"].forEach(k=>{ try{ localStorage.removeItem(k); }catch(e){} });
+  S.spotifyOn = false; S.devices = []; S.deviceId = null; S.deviceName = null;
+  render();
+}
+
+function saveClientId(v){
+  v = (v||"").trim();
+  SPOTIFY.clientId = v;
+  try{ v ? localStorage.setItem("mq2:cid", v) : localStorage.removeItem("mq2:cid"); }catch(e){}
 }
 
 /* iOS vill ha ett användartryck innan ljud får spelas alls */
@@ -649,14 +916,34 @@ function unlockAudio(){
   }catch(e){}
 }
 
-/* ---- 7b. Laddning av ljudklipp ---- */
+/* ---- 7b. Laddning av frågor ----
+   Med Spotify Connect behövs ingen förhandshämtning — vi har spår-ID:t
+   och kan spela direkt. Utan Connect letar vi Deezer-klipp som förr. */
 async function startLoading(){
-  S.screen="loading"; S.loadDone=0; S.loadTotal=S.roundLen; S.loadMsg="Letar upp låtarna…";
-  S.questions=[]; S.scores=[0,0,0,0]; S.qi=0; S.audioFail=false;
-  render();
-
-  const candidates = shuffle(TRACKS);
+  S.screen="loading"; S.loadDone=0; S.loadTotal=S.roundLen; S.qi=0; S.audioFail=false;
+  S.questions=[]; S.scores=[0,0,0,0];
   const typePool = shuffle(Array.from({length:S.roundLen},(_,k)=>TYPES[k%TYPES.length]));
+
+  // Se till att vi har en enhet vald om Spotify är på
+  if(S.spotifyOn && !S.deviceId){
+    S.loadMsg = "Letar efter Spotify-enheter…"; render();
+    await refreshDevices(true);
+  }
+
+  if(S.spotifyOn && S.deviceId){
+    // Full-track-läge: inga previews att hämta
+    S.loadMsg = "Blandar låtar…"; render();
+    S.questions = pick(TRACKS, S.roundLen).map((t,k)=>{
+      const q = makeQuestion(t, typePool[k]);
+      q.preview = null; q.deezer = store("mq2:deezer:"+t.sid) || null;
+      return q;
+    });
+    S.screen="play"; S.qi=0; startQuestion(); return;
+  }
+
+  // Deezer-läge: hämta klipp och hoppa över låtar utan träff
+  S.loadMsg = "Letar upp låtarna…"; render();
+  const candidates = shuffle(TRACKS);
   const chosen = [];
   let ci = 0, misses = 0;
 
@@ -666,25 +953,19 @@ async function startLoading(){
     if(prev){
       const q = makeQuestion(t, typePool[chosen.length]);
       q.preview = prev;
-      q.apple = store("mq2:apple:"+t.sid) || null;
-      chosen.push(q);
-      S.loadDone = chosen.length;
-      render();
+      q.deezer = store("mq2:deezer:"+t.sid) || null;
+      chosen.push(q); S.loadDone = chosen.length; render();
     } else {
       misses++;
-      if(misses >= 12 && chosen.length === 0){    // inget svar alls -> ge upp på ljud
-        S.audioFail = true; break;
-      }
+      if(misses >= 12 && chosen.length === 0){ S.audioFail = true; break; }
     }
   }
 
   if(S.audioFail || chosen.length === 0){
     S.audioFail = true;
-    // Kör vidare helt utan ljud hellre än att stanna
-    const fallback = pick(TRACKS, S.roundLen).map((t,k)=>{
-      const q = makeQuestion(t, typePool[k]); q.preview=null; q.apple=null; return q;
+    S.questions = pick(TRACKS, S.roundLen).map((t,k)=>{
+      const q = makeQuestion(t, typePool[k]); q.preview=null; q.deezer=null; return q;
     });
-    S.questions = fallback;
   } else {
     S.questions = chosen;
   }
@@ -707,26 +988,51 @@ function startQuestion(){
   S.revealed = 0; S.phase = "idle"; S.buzzer = -1; S.locked = []; S.lastPoints = 0;
   const q = S.questions[S.qi];
   S.audioMsg = "";
-  if(q.preview){ audio.src = q.preview; try{ audio.load(); }catch(e){} }
+  // Källa för just den här frågan: Spotify om påslaget + enhet, annars Deezer
+  S.source = (S.spotifyOn && S.deviceId) ? "spotify" : (q.preview ? "deezer" : null);
+  if(S.source === "deezer"){ audio.src = q.preview; try{ audio.load(); }catch(e){} }
   render();
 }
 
-function beginPlayback(){
+async function beginPlayback(){
   const q = S.questions[S.qi];
   S.phase = "playing";
-  if(q.preview){
+  tickTile();
+  render();
+
+  if(S.source === "spotify"){
+    try{
+      await spotify.play(q.track.sid, S.deviceId);
+    }catch(err){
+      // Spotify vägrade (enhet somnade, token dog) -> fall tillbaka på Deezer
+      S.audioMsg = "Spotify svarade inte — försöker med ljudklipp istället.";
+      render();
+      const prev = q.preview || await resolvePreview(q.track);
+      if(prev){
+        q.preview = prev; S.source = "deezer";
+        audio.src = prev;
+        try{ audio.currentTime = 0; const p = audio.play(); if(p&&p.catch) p.catch(()=>{}); }catch(e){}
+      } else {
+        S.audioMsg = "Ingen ljudkälla fungerade för den här låten.";
+        render();
+      }
+    }
+    return;
+  }
+
+  if(S.source === "deezer"){
     try{
       audio.currentTime = 0;
       const p = audio.play();
       if(p && p.catch) p.catch(err => {
-        S.audioMsg = "Webblasaren stoppade uppspelningen (" + (err && err.name ? err.name : "fel") + "). Tryck en gang till.";
+        S.audioMsg = "Webbläsaren stoppade uppspelningen (" + (err && err.name ? err.name : "fel") + "). Tryck en gång till.";
         render();
       });
     }catch(e){ S.audioMsg = "Kunde inte starta ljudet."; }
-  } else {
-    S.audioMsg = "Inget ljudklipp for den har latenrad.";
+    return;
   }
-  tickTile();
+
+  S.audioMsg = "Inget ljudklipp för den här låten — kör på omslaget.";
   render();
 }
 
@@ -801,8 +1107,12 @@ function viewPlay(){
 
   /* --- läge: väntar på start --- */
   if(S.phase === "idle"){
-    body = `<button class="big pinkish" id="playBtn">▶ Spela låten</button>
-            ${q.preview ? "" : `<div class="note">Inget ljudklipp hittades för den här låten — kör på bara omslaget.</div>`}`;
+    const src = (S.spotifyOn && S.deviceId) ? "spotify" : (q.preview ? "deezer" : null);
+    const label = src==="spotify" ? "▶ Spela på "+esc(S.deviceName||"Spotify")
+                : src==="deezer"  ? "▶ Spela klippet"
+                : "▶ Nästa (inget ljud)";
+    body = `<button class="big pinkish" id="playBtn">${label}</button>
+            ${src ? "" : `<div class="note">Inget ljudklipp hittades för den här låten — kör på bara omslaget.</div>`}`;
   }
 
   /* --- läge: musiken rullar, buzzers aktiva --- */
@@ -828,7 +1138,7 @@ function viewPlay(){
 
   /* --- läge: facit --- */
   if(S.phase === "revealed"){
-    const apple = q.apple;
+    const deezer = q.deezer;
     body = `
       <div class="opts">
         ${q.options.map(o=>`<button class="opt ${o===q.correct?"right":"dim"}" disabled>${esc(o)}</button>`).join("")}
@@ -842,7 +1152,7 @@ function viewPlay(){
         </div>
         <div class="links">
           <a href="${q.track.spotify}" target="_blank" rel="noreferrer">Spotify ↗</a>
-          ${apple?`<a href="${esc(apple)}" target="_blank" rel="noreferrer">Apple Music ↗</a>`:""}
+          ${deezer?`<a href="${esc(deezer)}" target="_blank" rel="noreferrer">Deezer ↗</a>`:""}
         </div>
         <button class="big" id="nextBtn">${S.qi+1>=S.questions.length?"Se resultatet":"Nästa fråga"}</button>
       </div>`;
@@ -909,7 +1219,20 @@ function viewResult(){
    8. START
    ============================================================ */
 document.addEventListener("visibilitychange", ()=>{ if(document.hidden){ stopAudio(); clearTimers(); } });
-render();
+
+async function boot(){
+  // 1. Kommer vi tillbaka från Spotify-inloggning? (?code=... i URL:en)
+  if(new URLSearchParams(location.search).get("code")){
+    render(); // visa något medan token hämtas
+    const ok = await spotify.handleRedirect();
+    if(ok){ S.spotifyOn = true; await refreshDevices(true); }
+  } else if(spotify.restore()){
+    // 2. Giltig sparad session?
+    S.spotifyOn = true;
+  }
+  render();
+}
+boot();
 </script>
 </body>
 </html>
