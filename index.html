@@ -13,7 +13,7 @@
 <!--
 ================================================================
   MUSIKQUIZ — "Världens bästa spellista 🤪✨"
-  v0.4 — 2026-07-24
+  v0.5 — 2026-07-24
   Fristående single-file HTML. Ingen server, ingen inloggning,
   inget bygglsteg. Ladda upp som index.html på GitHub Pages.
 
@@ -62,6 +62,19 @@
        Deezer, annars tyst. Faller Connect mitt i -> Deezer-fallback.
    R7. Enhetsvaljare (hogtalare/telefon/dator) i granssnittet.
    R8. Client ID matas in en gang och sparas i localStorage.
+
+  Nytt i v0.5:
+   R9. UPP TILL 6 SPELARE (var 4). Farger, namn, poang utokade.
+   R10. BORDSLAGE OMBYGGT: knapparna ligger nu runt en central
+        bracka (.board) i stallet for i en rad langst ner. Varje
+        knapp roteras sa att texten vands utat mot spelaren.
+   R11. DRAGBARA KNAPPAR: ny skarm "Placera spelarna" dar man drar
+        varje knapp till spelarens plats. Positioner sparas per
+        spelarantal i localStorage (mq2:pos:N), normaliserade 0..1.
+        Rotationen raknas ut fran positionen (snapp till narmaste 90).
+   R12. Svarsrutan roteras mot spelaren som tryckte, sa den blir
+        lasbar aven for den som sitter mitt emot.
+   R13. viewPlay uppdelad i viewPlayLinear + viewPlayTable.
 
   Roadmap (ej byggt):
    9. Svårighetsgrad: distraktorer från samma artist/genre.
@@ -122,6 +135,7 @@ a{color:inherit;}
 .label:first-of-type{margin-top:0;}
 
 .row{display:flex;gap:8px;flex-wrap:wrap;}
+.row.wrap6 .seg{flex:1 1 26%;min-width:0;}
 .seg{flex:1;min-width:56px;padding:14px 6px;border-radius:16px;font-family:'Bungee',sans-serif;font-size:17px;
   background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);transition:transform .12s,background .2s;}
 .seg.on{background:linear-gradient(170deg,#fff,var(--sun));color:var(--ink);border-color:transparent;box-shadow:0 4px 0 rgba(0,0,0,.35);}
@@ -194,13 +208,16 @@ a{color:inherit;}
 .q{font-size:18px;line-height:1.35;font-weight:700;margin:12px 2px 12px;}
 .q em{display:block;font-style:normal;color:var(--sun);margin-top:2px;}
 
-/* --- buzzers --- */
+/* --- buzzers (vanligt läge) --- */
 .buzzers{display:grid;gap:9px;}
 .buzzers.n1{grid-template-columns:1fr;}
 .buzzers.n2{grid-template-columns:1fr 1fr;}
 .buzzers.n3{grid-template-columns:1fr 1fr;}
 .buzzers.n3 .buzz:nth-child(3){grid-column:span 2;}
 .buzzers.n4{grid-template-columns:1fr 1fr;}
+.buzzers.n5{grid-template-columns:1fr 1fr;}
+.buzzers.n5 .buzz:nth-child(5){grid-column:span 2;}
+.buzzers.n6{grid-template-columns:1fr 1fr;}
 .buzz{
   padding:22px 8px;border-radius:20px;font-family:'Bungee',sans-serif;font-size:16px;color:var(--ink);
   box-shadow:0 5px 0 rgba(0,0,0,.4);transition:transform .08s,box-shadow .08s,opacity .2s,filter .2s;
@@ -208,8 +225,50 @@ a{color:inherit;}
 .buzz small{display:block;font-family:'Space Mono',monospace;font-size:10px;opacity:.65;margin-top:3px;}
 .buzz:active{transform:translateY(4px);box-shadow:0 1px 0 rgba(0,0,0,.4);}
 .buzz.out{opacity:.28;filter:grayscale(1);box-shadow:none;}
-.table .buzz:nth-child(1),.table .buzz:nth-child(2){transform:rotate(180deg);}
-.table .buzz:nth-child(1):active,.table .buzz:nth-child(2):active{transform:rotate(180deg) translateY(-4px);}
+
+/* --- bordsläge: bräda med knappar runt om --- */
+.board{position:relative;width:100%;aspect-ratio:1/1;margin:2px 0 4px;border-radius:22px;
+  background:radial-gradient(circle at 50% 50%,rgba(255,255,255,.05),rgba(0,0,0,.18));
+  border:1px solid rgba(255,255,255,.12);touch-action:none;}
+.arrangeBoard{border-style:dashed;border-color:rgba(255,255,255,.25);}
+.boardCore{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;
+  font-family:'Bungee',sans-serif;font-size:15px;opacity:.4;letter-spacing:.04em;}
+.boardCore small{font-family:'Space Grotesk',sans-serif;font-size:11px;font-weight:400;opacity:.8;}
+/* central omslagsbräda i spelläge */
+.boardCover{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:46%;aspect-ratio:1/1;border-radius:14px;overflow:hidden;background:var(--ink3);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),0 8px 24px -8px rgba(0,0,0,.7);}
+.boardCover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:saturate(.9) blur(1px);transition:filter .5s;}
+.boardCover.open img{filter:none;}
+.grid.small .tile{font-size:11px;}
+.boardMid{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:52%;
+  display:flex;align-items:center;justify-content:center;pointer-events:none;}
+.boardMid>*{pointer-events:auto;}
+.coreBtn{width:100%;padding:16px 8px;border-radius:16px;font-family:'Bungee',sans-serif;font-size:15px;
+  color:var(--ink);background:linear-gradient(170deg,#fff,var(--pink));box-shadow:0 5px 0 rgba(0,0,0,.35);}
+.coreBtn:active{transform:translateY(3px);box-shadow:0 2px 0 rgba(0,0,0,.35);}
+.coreHint{font-size:12px;text-align:center;opacity:.55;line-height:1.4;}
+.coreReveal{width:150%;}
+/* knapp absolut placerad + roterad mot spelaren */
+.buzz.abs{position:absolute;transform:translate(-50%,-50%) rotate(var(--rot,0deg));
+  width:31%;min-height:58px;padding:12px 6px;font-size:13px;border-radius:16px;
+  display:flex;align-items:center;justify-content:center;text-align:center;z-index:2;}
+.buzz.abs .bwrap{display:block;line-height:1.05;}
+.buzz.abs small{margin-top:2px;}
+.buzz.abs:active{transform:translate(-50%,-50%) rotate(var(--rot,0deg)) scale(.94);}
+.buzz.abs.drag{cursor:grab;touch-action:none;}
+.buzz.abs.grab{z-index:5;filter:brightness(1.08);box-shadow:0 8px 18px -4px rgba(0,0,0,.6);}
+/* svarsruta i mitten, roterad mot den som tryckte */
+.answerBox{width:230px;max-width:78vw;padding:12px;border-radius:16px;
+  background:rgba(10,4,22,.92);border:2px solid;box-shadow:0 12px 40px -8px rgba(0,0,0,.9);
+  transform:rotate(var(--rot,0deg));}
+.answerBox .who{font-family:'Bungee',sans-serif;font-size:14px;text-align:center;margin-bottom:8px;}
+.opts.tight{gap:7px;}
+.opts.tight .opt{padding:11px 12px;font-size:14px;}
+.qMini{text-align:center;font-size:13px;font-weight:700;opacity:.85;margin-top:6px;line-height:1.35;}
+.arrHead{text-align:center;margin-bottom:10px;}
+.arrHead b{display:block;font-family:'Bungee',sans-serif;font-size:20px;}
+.arrHead span{font-size:12px;opacity:.6;}
 
 /* --- svarsalternativ --- */
 .who{text-align:center;font-family:'Bungee',sans-serif;font-size:17px;margin:2px 0 10px;}
@@ -289,7 +348,7 @@ a{color:inherit;}
 <body>
 
 <div class="head">
-  <div class="version">v0.4</div>
+  <div class="version">v0.5</div>
   <div class="wordmark">Musikquiz</div>
   <div class="sub">Världens bästa spellista 🤪✨ · 76 låtar</div>
 </div>
@@ -298,7 +357,7 @@ a{color:inherit;}
 
 <div class="foot">
   Ljud: Spotify Premium / Deezer · omslag: Spotify<br>
-  build 2026-07-24 · v0.4
+  build 2026-07-24 · v0.5
 </div>
 
 <script>
@@ -400,7 +459,7 @@ const TRACKS = RAW.map((r,i)=>({
 const TILES = 16, TILE_MS = 1100;
 const MAX_P = 100, MIN_P = 20, PER_TILE = 5;
 const ANSWER_MS = 10000;              // betänketid efter buzz
-const COLORS = ["#FF3E9A","#3FE0E0","#FFD84D","#A78BFA"];
+const COLORS = ["#FF3E9A","#3FE0E0","#FFD84D","#A78BFA","#7CFF6B","#FF9F45"];
 const pointsFor = r => Math.max(MIN_P, MAX_P - r*PER_TILE);
 
 /* ============================================================
@@ -726,10 +785,11 @@ function makeQuestion(t, type){
 const S = {
   screen:"setup",
   playerCount:2,
-  names:["Spelare 1","Spelare 2","Spelare 3","Spelare 4"],
-  scores:[0,0,0,0],
+  names:["Spelare 1","Spelare 2","Spelare 3","Spelare 4","Spelare 5","Spelare 6"],
+  scores:[0,0,0,0,0,0],
   tableMode:false,
   roundLen:10,
+  positions:null,        // [{x,y}] normaliserade 0..1 per spelare, i bordsläge
   questions:[], qi:0,
   revealed:0,
   phase:"idle",          // idle | playing | answering | revealed
@@ -760,6 +820,7 @@ function stopAudio(){
    ============================================================ */
 function render(){
   if(S.screen==="setup")   return viewSetup();
+  if(S.screen==="arrange") return viewArrange();
   if(S.screen==="loading") return viewLoading();
   if(S.screen==="play")    return viewPlay();
   if(S.screen==="result")  return viewResult();
@@ -773,8 +834,8 @@ function viewSetup(){
     Först på buzzern får svara — men fel svar låser ut dig ur frågan.</p>
 
     <div class="label">Antal spelare</div>
-    <div class="row" id="pc">
-      ${[1,2,3,4].map(n=>`<button class="seg ${S.playerCount===n?"on":""}" data-n="${n}">${n}</button>`).join("")}
+    <div class="row wrap6" id="pc">
+      ${[1,2,3,4,5,6].map(n=>`<button class="seg ${S.playerCount===n?"on":""}" data-n="${n}">${n}</button>`).join("")}
     </div>
 
     <div class="label">Namn</div>
@@ -791,7 +852,9 @@ function viewSetup(){
       ${[5,10,15,20].map(n=>`<button class="seg ${S.roundLen===n?"on":""}" data-n="${n}">${n}</button>`).join("")}
     </div>
 
-    <button class="toggle" id="tbl">Bordsläge — vänd spelare 1 och 2 <b>${S.tableMode?"PÅ":"AV"}</b></button>
+    <button class="toggle" id="tbl">Bordsläge — knappar runt skärmen <b>${S.tableMode?"PÅ":"AV"}</b></button>
+    ${S.tableMode?`<button class="toggle" id="arr">Placera spelarna runt bordet ▸</button>
+      <div class="hint">Lägg mobilen mitt på bordet. Dra varje knapp till den plats där spelaren sitter — knappen vänder sig automatiskt mot hen.</div>`:""}
 
     <div class="label">Ljud</div>
     ${spotifyPanel()}
@@ -808,10 +871,13 @@ function viewSetup(){
     inte öppnas som lokal fil.</div>
   `;
   $("#pc").onclick = e => { const b=e.target.closest("[data-n]"); if(!b) return;
-    saveNames(); S.playerCount = +b.dataset.n; render(); };
+    saveNames(); S.playerCount = +b.dataset.n; S.positions = loadPositions(S.playerCount); render(); };
   $("#rl").onclick = e => { const b=e.target.closest("[data-n]"); if(!b) return;
     saveNames(); S.roundLen = +b.dataset.n; render(); };
-  $("#tbl").onclick = () => { saveNames(); S.tableMode = !S.tableMode; render(); };
+  $("#tbl").onclick = () => { saveNames(); S.tableMode = !S.tableMode;
+    if(S.tableMode && !S.positions) S.positions = loadPositions(S.playerCount); render(); };
+  const arr = $("#arr"); if(arr) arr.onclick = () => { saveNames();
+    if(!S.positions) S.positions = loadPositions(S.playerCount); S.screen = "arrange"; render(); };
   $("#go").onclick = () => { saveNames(); unlockAudio(); startLoading(); };
   $("#diagBtn").onclick = () => { unlockAudio(); S.diag = []; render(); runDiag(); };
   $("#clrBtn").onclick = clearAudioCache;
@@ -865,6 +931,138 @@ function saveNames(){
     const v = inp.value.trim();
     S.names[+inp.dataset.i] = v || ("Spelare "+(+inp.dataset.i+1));
   });
+}
+
+/* ============================================================
+   6b. BORDSLÄGE — knappar runt skärmen, dragbara och roterade
+   Positioner lagras normaliserat (0..1) så att de funkar oavsett
+   skärmstorlek. Rotationen räknas ut från positionen: en knapp nära
+   överkanten vänds 180°, vänsterkant 270°, högerkant 90°, annars 0°.
+   ============================================================ */
+
+/* Standardplaceringar: jämnt fördelade runt kanten, start längst ner
+   och medurs. Anpassat for stående mobil (fler på långsidorna). */
+function defaultPositions(n){
+  // Fördela n punkter på en rundad rektangel-kant.
+  // Vi går runt perimetern och samplar jämnt.
+  const inset = 0.12;                       // hur långt in från kanten
+  const pts = [];
+  // perimeter-parametrisering 0..1: 0=botten-mitt, medurs
+  for(let i=0;i<n;i++){
+    const t = (i + 0.5) / n;                 // undvik exakt hörn
+    pts.push(perimeterPoint(t, inset));
+  }
+  return pts;
+}
+
+/* t=0 -> botten-mitt, ökar medurs (vänster upp, topp, höger ner) */
+function perimeterPoint(t, inset){
+  const lo = inset, hi = 1 - inset, span = hi - lo;
+  // Fyra sidor, längdviktade lika för enkelhet
+  const side = Math.floor(t * 4) % 4;
+  const f = (t * 4) % 1;
+  let x, y;
+  if(side === 0){ x = hi - f*span; y = hi; }      // botten: höger -> vänster
+  else if(side === 1){ x = lo; y = hi - f*span; } // vänster: ner -> upp
+  else if(side === 2){ x = lo + f*span; y = lo; } // topp: vänster -> höger
+  else { x = hi; y = lo + f*span; }               // höger: upp -> ner
+  return { x, y };
+}
+
+/* Rotation (grader, medurs) så texten står upprätt för spelaren.
+   Spelare vid nederkant läser 0°, vänster 90°, topp 180°, höger 270°.
+   Elementets underkant ska vändas mot spelaren (utåt). */
+function rotationFor(p){
+  const dx = p.x - 0.5, dy = p.y - 0.5;
+  if(Math.abs(dx) < 0.001 && Math.abs(dy) < 0.001) return 0;
+  // riktning utåt (dx,dy); vill att elementets underkant pekar dit.
+  // elementets underkant pekar söderut (0,+1) vid rot=0.
+  let deg = Math.atan2(-dx, dy) * 180 / Math.PI;   // 0=söder(botten), medurs
+  return ((Math.round(deg / 90) * 90) % 360 + 360) % 360;
+}
+
+function posKey(n){ return "mq2:pos:" + n; }
+function loadPositions(n){
+  try{
+    const raw = store(posKey(n));
+    if(raw){ const a = JSON.parse(raw); if(Array.isArray(a) && a.length === n) return a; }
+  }catch(e){}
+  return defaultPositions(n);
+}
+function savePositions(){
+  try{ store(posKey(S.playerCount), JSON.stringify(S.positions)); }catch(e){}
+}
+
+/* ---- Placeringsskärm med dragbara knappar ---- */
+function viewArrange(){
+  const pos = S.positions || (S.positions = loadPositions(S.playerCount));
+  app.innerHTML = `
+    <div class="arrHead">
+      <b>Placera spelarna</b>
+      <span>Dra varje knapp dit spelaren sitter</span>
+    </div>
+    <div class="board arrangeBoard" id="board">
+      <div class="boardCore">MITTEN<br><small>lägg mobilen här</small></div>
+      ${pos.map((p,i)=>buzzHTML(i, p, true)).join("")}
+    </div>
+    <button class="big" id="arrDone">Klar</button>
+    <button class="toggle" id="arrReset" style="text-align:center;margin-top:10px">Återställ till standard</button>
+  `;
+  $("#arrDone").onclick = () => { savePositions(); S.screen = "setup"; render(); };
+  $("#arrReset").onclick = () => { S.positions = defaultPositions(S.playerCount); render(); };
+  enableDrag($("#board"));
+}
+
+/* Gemensam HTML för en buzzer, absolut placerad i .board */
+function buzzHTML(i, p, arranging){
+  const rot = rotationFor(p);
+  const cls = "buzz abs" + (S.locked && S.locked.indexOf(i)>=0 ? " out" : "") + (arranging ? " drag" : "");
+  return `<button class="${cls}" data-i="${i}"
+    style="left:${(p.x*100).toFixed(2)}%;top:${(p.y*100).toFixed(2)}%;
+           --rot:${rot}deg;background:linear-gradient(170deg,#fff,${COLORS[i]})">
+    <span class="bwrap">${esc(S.names[i])}<small>${arranging?"dra mig":(S.scores[i]+" p")}</small></span>
+  </button>`;
+}
+
+/* Pekbaserad dragning inom en board-container */
+function enableDrag(board){
+  if(!board) return;
+  let cur = null, dxo = 0, dyo = 0;
+  const rect = () => board.getBoundingClientRect();
+
+  const down = e => {
+    const b = e.target.closest(".buzz.drag"); if(!b) return;
+    cur = b; b.setPointerCapture && b.setPointerCapture(e.pointerId);
+    const r = rect(), br = b.getBoundingClientRect();
+    dxo = e.clientX - (br.left + br.width/2);
+    dyo = e.clientY - (br.top + br.height/2);
+    b.classList.add("grab");
+    e.preventDefault();
+  };
+  const move = e => {
+    if(!cur) return;
+    const r = rect();
+    let x = (e.clientX - dxo - r.left) / r.width;
+    let y = (e.clientY - dyo - r.top) / r.height;
+    x = Math.max(0.06, Math.min(0.94, x));
+    y = Math.max(0.06, Math.min(0.94, y));
+    cur.style.left = (x*100).toFixed(2) + "%";
+    cur.style.top  = (y*100).toFixed(2) + "%";
+    cur.style.setProperty("--rot", rotationFor({x,y}) + "deg");
+    e.preventDefault();
+  };
+  const up = e => {
+    if(!cur) return;
+    const i = +cur.dataset.i;
+    const x = parseFloat(cur.style.left)/100, y = parseFloat(cur.style.top)/100;
+    S.positions[i] = { x, y };
+    cur.classList.remove("grab");
+    cur = null;
+  };
+  board.addEventListener("pointerdown", down);
+  board.addEventListener("pointermove", move);
+  board.addEventListener("pointerup", up);
+  board.addEventListener("pointercancel", up);
 }
 
 /* Hämtar Spotify-enheter och väljer en om ingen är vald.
@@ -921,7 +1119,7 @@ function unlockAudio(){
    och kan spela direkt. Utan Connect letar vi Deezer-klipp som förr. */
 async function startLoading(){
   S.screen="loading"; S.loadDone=0; S.loadTotal=S.roundLen; S.qi=0; S.audioFail=false;
-  S.questions=[]; S.scores=[0,0,0,0];
+  S.questions=[]; S.scores=[0,0,0,0,0,0];
   const typePool = shuffle(Array.from({length:S.roundLen},(_,k)=>TYPES[k%TYPES.length]));
 
   // Se till att vi har en enhet vald om Spotify är på
@@ -1074,8 +1272,12 @@ function onAnswer(opt){
     S.buzzer = -1;
     if(S.locked.length >= S.playerCount){ endQuestion(null); return; }
     S.phase = "playing";
-    const qq = S.questions[S.qi];
-    if(qq.preview){ try{ const p=audio.play(); if(p&&p.catch)p.catch(()=>{}); }catch(e){} }
+    // Återuppta rätt ljudkälla för de kvarvarande spelarna
+    if(S.source === "spotify"){
+      spotify.play(q.track.sid, S.deviceId).catch(()=>{});
+    } else if(S.source === "deezer"){
+      try{ const p=audio.play(); if(p&&p.catch)p.catch(()=>{}); }catch(e){}
+    }
     tickTile(); render();
   }
 }
@@ -1097,6 +1299,11 @@ function nextQuestion(){
 }
 
 function viewPlay(){
+  return S.tableMode ? viewPlayTable() : viewPlayLinear();
+}
+
+/* ---- 7c-1. Vanligt läge (alla tittar åt samma håll) ---- */
+function viewPlayLinear(){
   const q = S.questions[S.qi];
   const open = S.phase === "revealed";
   const shown = new Set(q.order.slice(0, S.revealed));
@@ -1105,7 +1312,6 @@ function viewPlay(){
 
   let body = "";
 
-  /* --- läge: väntar på start --- */
   if(S.phase === "idle"){
     const src = (S.spotifyOn && S.deviceId) ? "spotify" : (q.preview ? "deezer" : null);
     const label = src==="spotify" ? "▶ Spela på "+esc(S.deviceName||"Spotify")
@@ -1115,9 +1321,8 @@ function viewPlay(){
             ${src ? "" : `<div class="note">Inget ljudklipp hittades för den här låten — kör på bara omslaget.</div>`}`;
   }
 
-  /* --- läge: musiken rullar, buzzers aktiva --- */
   if(S.phase === "playing"){
-    body = `<div class="buzzers n${S.playerCount} ${S.tableMode?"table":""}" id="bz">
+    body = `<div class="buzzers n${S.playerCount}" id="bz">
       ${Array.from({length:S.playerCount},(_,i)=>`
         <button class="buzz ${S.locked.indexOf(i)>=0?"out":""}" data-i="${i}"
           style="background:linear-gradient(170deg,#fff,${COLORS[i]})">
@@ -1126,7 +1331,6 @@ function viewPlay(){
     </div>`;
   }
 
-  /* --- läge: någon har tryckt och ska svara --- */
   if(S.phase === "answering"){
     body = `
       <div class="who" style="color:${COLORS[S.buzzer]}">${esc(S.names[S.buzzer])} svarar!</div>
@@ -1136,51 +1340,123 @@ function viewPlay(){
       </div>`;
   }
 
-  /* --- läge: facit --- */
   if(S.phase === "revealed"){
-    const deezer = q.deezer;
-    body = `
-      <div class="opts">
-        ${q.options.map(o=>`<button class="opt ${o===q.correct?"right":"dim"}" disabled>${esc(o)}</button>`).join("")}
-      </div>
-      <div class="reveal">
-        <div class="rvTrack"><b>${esc(q.track.title)}</b><span>${esc(q.track.artists)}</span></div>
-        <div class="rvPts">
-          ${S.winner!==null && S.winner!==undefined && S.winner>=0
-            ? `+${S.lastPoints} p<em>till ${esc(S.names[S.winner])}</em>`
-            : `Ingen fick den<em>0 p</em>`}
-        </div>
-        <div class="links">
-          <a href="${q.track.spotify}" target="_blank" rel="noreferrer">Spotify ↗</a>
-          ${deezer?`<a href="${esc(deezer)}" target="_blank" rel="noreferrer">Deezer ↗</a>`:""}
-        </div>
-        <button class="big" id="nextBtn">${S.qi+1>=S.questions.length?"Se resultatet":"Nästa fråga"}</button>
-      </div>`;
+    body = revealBody(q);
   }
 
   app.innerHTML = `
-    <div class="status">
-      <span class="count">${S.qi+1}<i>/${S.questions.length}</i></span>
-      <div class="dots">${S.questions.map((_,k)=>`<span class="dot ${k<S.qi?"done":""} ${k===S.qi?"now":""}"></span>`).join("")}</div>
-    </div>
-
+    ${statusHTML()}
     <div class="cover ${open?"open":""}">
       <img src="${q.track.cover}" alt="" draggable="false" onerror="this.style.display='none'">
       <div class="grid">${tiles}</div>
       <div class="eq ${S.phase==="playing"?"on":""}"><b></b><b></b><b></b><b></b><b></b></div>
     </div>
-
     <div class="meter">
       <i style="width:${S.revealed/TILES*100}%"></i>
       <span>${S.phase==="revealed" ? "\u00A0" : pointsFor(S.revealed)+" p kvar"}</span>
     </div>
-
     ${S.audioMsg ? `<div class="audioMsg">${esc(S.audioMsg)}</div>` : ""}
     <h2 class="q">${esc(q.prompt)}${q.hint?`<em>${esc(q.hint)}</em>`:""}</h2>
     ${body}
   `;
+  wirePlay();
+}
 
+/* ---- 7c-2. Bordsläge: knappar runt en central bräda ---- */
+function viewPlayTable(){
+  const q = S.questions[S.qi];
+  const open = S.phase === "revealed";
+  const shown = new Set(q.order.slice(0, S.revealed));
+  const tiles = Array.from({length:TILES},(_,k)=>
+    `<div class="tile ${open||shown.has(k)?"gone":""}"><span>♪</span></div>`).join("");
+  const pos = S.positions || (S.positions = loadPositions(S.playerCount));
+
+  // Buzzers visas när musiken rullar; annars är de kvar men inaktiva/dimmade
+  const showBuzz = (S.phase === "playing");
+  const buzzers = pos.map((p,i)=>{
+    const rot = rotationFor(p);
+    const dim = !showBuzz || S.locked.indexOf(i)>=0;
+    return `<button class="buzz abs ${dim?"out":""}" data-i="${i}" ${showBuzz?"":"disabled"}
+      style="left:${(p.x*100).toFixed(2)}%;top:${(p.y*100).toFixed(2)}%;--rot:${rot}deg;
+             background:linear-gradient(170deg,#fff,${COLORS[i]})">
+      <span class="bwrap">${esc(S.names[i])}<small>${S.scores[i]} p</small></span>
+    </button>`;
+  }).join("");
+
+  // Mittinnehåll beror på fas
+  let core = "";
+  if(S.phase === "idle"){
+    const src = (S.spotifyOn && S.deviceId) ? "spotify" : (q.preview ? "deezer" : null);
+    const label = src==="spotify" ? "▶ Spela" : src==="deezer" ? "▶ Spela klippet" : "▶ Nästa";
+    core = `<button class="coreBtn" id="playBtn">${label}</button>`;
+  } else if(S.phase === "answering"){
+    // Svarsrutan roteras mot spelaren som tryckte
+    const rot = rotationFor(pos[S.buzzer]);
+    core = `<div class="answerBox" style="--rot:${rot}deg;border-color:${COLORS[S.buzzer]}">
+      <div class="who" style="color:${COLORS[S.buzzer]}">${esc(S.names[S.buzzer])}</div>
+      <div class="clock"><i id="clockFill" style="width:100%"></i></div>
+      <div class="opts tight" id="opts">
+        ${q.options.map(o=>`<button class="opt" data-o="${esc(o)}">${esc(o)}</button>`).join("")}
+      </div>
+    </div>`;
+  } else if(S.phase === "revealed"){
+    core = `<div class="coreReveal">${revealBody(q)}</div>`;
+  } else {
+    core = `<div class="coreHint">${S.audioMsg ? esc(S.audioMsg) : "Först på knappen får svara"}</div>`;
+  }
+
+  app.innerHTML = `
+    ${statusHTML()}
+    <div class="board playBoard ${open?"open":""}" id="board">
+      <div class="boardCover ${open?"open":""}">
+        <img src="${q.track.cover}" alt="" draggable="false" onerror="this.style.display='none'">
+        <div class="grid small">${tiles}</div>
+        <div class="eq ${S.phase==="playing"?"on":""}"><b></b><b></b><b></b><b></b><b></b></div>
+      </div>
+      <div class="boardMid">${core}</div>
+      ${buzzers}
+    </div>
+    <div class="meter">
+      <i style="width:${S.revealed/TILES*100}%"></i>
+      <span>${S.phase==="revealed" ? "\u00A0" : pointsFor(S.revealed)+" p kvar"}</span>
+    </div>
+    <div class="qMini">${esc(q.prompt)}${q.hint?" "+esc(q.hint):""}</div>
+  `;
+  wirePlay();
+}
+
+function statusHTML(){
+  return `<div class="status">
+    <span class="count">${S.qi+1}<i>/${S.questions.length}</i></span>
+    <div class="dots">${S.questions.map((_,k)=>`<span class="dot ${k<S.qi?"done":""} ${k===S.qi?"now":""}"></span>`).join("")}</div>
+  </div>`;
+}
+
+function revealBody(q){
+  const deezer = q.deezer;
+  return `
+    <div class="opts">
+      ${q.options.map(o=>`<button class="opt ${o===q.correct?"right":"dim"}" disabled>${esc(o)}</button>`).join("")}
+    </div>
+    <div class="reveal">
+      <div class="rvTrack"><b>${esc(q.track.title)}</b><span>${esc(q.track.artists)}</span></div>
+      <div class="rvPts">
+        ${S.winner!==null && S.winner!==undefined && S.winner>=0
+          ? `+${S.lastPoints} p<em>till ${esc(S.names[S.winner])}</em>`
+          : `Ingen fick den<em>0 p</em>`}
+      </div>
+      <div class="links">
+        <a href="${q.track.spotify}" target="_blank" rel="noreferrer">Spotify ↗</a>
+        ${deezer?`<a href="${esc(deezer)}" target="_blank" rel="noreferrer">Deezer ↗</a>`:""}
+      </div>
+      <button class="big" id="nextBtn">${S.qi+1>=S.questions.length?"Se resultatet":"Nästa fråga"}</button>
+    </div>`;
+}
+
+function wirePlay(){
   if($("#playBtn")) $("#playBtn").onclick = ()=>{ unlockAudio(); beginPlayback(); };
+  const board = $("#board");
+  if(board) board.onclick = e => { const b=e.target.closest(".buzz[data-i]"); if(b && !b.disabled) onBuzz(+b.dataset.i); };
   if($("#bz")) $("#bz").onclick = e => { const b=e.target.closest("[data-i]"); if(b) onBuzz(+b.dataset.i); };
   if($("#opts")) $("#opts").onclick = e => { const b=e.target.closest("[data-o]"); if(b) onAnswer(b.dataset.o); };
   if($("#nextBtn")) $("#nextBtn").onclick = nextQuestion;
@@ -1190,7 +1466,7 @@ function viewPlay(){
 function viewResult(){
   const rows = Array.from({length:S.playerCount},(_,i)=>({i, n:S.names[i], s:S.scores[i]}))
                     .sort((a,b)=>b.s-a.s);
-  const medal = ["🥇","🥈","🥉","4"];
+  const medal = ["🥇","🥈","🥉","4","5","6"];
   app.innerHTML = `
     <div class="podium">
       ${rows.map((r,k)=>`
