@@ -13,7 +13,7 @@
 <!--
 ================================================================
   MUSIKQUIZ — "Världens bästa spellista 🤪✨"
-  v0.5 — 2026-07-24
+  v0.6 — 2026-07-24
   Fristående single-file HTML. Ingen server, ingen inloggning,
   inget bygglsteg. Ladda upp som index.html på GitHub Pages.
 
@@ -75,6 +75,21 @@
    R12. Svarsrutan roteras mot spelaren som tryckte, sa den blir
         lasbar aven for den som sitter mitt emot.
    R13. viewPlay uppdelad i viewPlayLinear + viewPlayTable.
+
+  Nytt i v0.6:
+   R14. SKIVOMSLAGET BORTTAGET helt ur spelet (bade tile-reveal och
+        bild). Frangan visar alternativen direkt. Facit visar bara
+        titel + artist som text (omslag finns kvar i resultatlistan).
+   R15. TIDSBASERAD POANG istallet for tiles: poangen faller fran 100
+        till 20 over DECAY_MS medan laten spelar (pointsAt). Fryses
+        vid buzz. Mataren uppdateras direkt i DOM (inget helomrit).
+   R16. MINUSPOANG: fel svar drar av lika mycket som ratt hade gett
+        (symmetriskt), men totalen bottnar pa 0. Utgangen betanketid
+        ger inget avdrag. Kort minus-banner visas.
+   R17. FULLSKARM: .panel.fill fyller iPhone-hojden, storre buzzers
+        och alternativ (big-opts), storre spela-knapp (playHero).
+   R18. Bordslagets facit renderas nu i upprätt helskarm istallet for
+        inklamt i mitten av bradan (buggen i v0.5).
 
   Roadmap (ej byggt):
    9. Svårighetsgrad: distraktorer från samma artist/genre.
@@ -164,6 +179,42 @@ a{color:inherit;}
 
 .note{margin-top:14px;font-size:11.5px;line-height:1.5;opacity:.55;}
 
+/* --- fullskärm i spelläget --- */
+body.playing-screen{padding-top:8px;}
+body.playing-screen .head{margin-bottom:6px;}
+body.playing-screen .wordmark{font-size:clamp(22px,7vw,32px);}
+body.playing-screen .sub{display:none;}
+.panel.fill{
+  min-height:calc(100dvh - 92px - env(safe-area-inset-bottom));
+  display:flex;flex-direction:column;
+}
+.panel.fill .q{margin-top:auto;}          /* skjut frågan neråt när tomt */
+.playHero{
+  width:100%;flex:1;min-height:180px;margin-top:14px;border-radius:26px;
+  font-family:'Bungee',sans-serif;font-size:clamp(22px,7vw,30px);color:var(--ink);
+  background:linear-gradient(170deg,#fff,var(--pink));box-shadow:0 8px 0 rgba(0,0,0,.35);
+  transition:transform .1s,box-shadow .1s;}
+.playHero:active{transform:translateY(6px);box-shadow:0 2px 0 rgba(0,0,0,.35);}
+.nowPlaying{display:flex;align-items:center;justify-content:center;gap:9px;font-size:14px;
+  font-weight:700;opacity:.8;margin:6px 0 12px;}
+.eqDot{width:10px;height:10px;border-radius:50%;background:var(--cyan);box-shadow:0 0 10px var(--cyan);
+  animation:pulse 1s ease-in-out infinite;}
+@keyframes pulse{0%,100%{opacity:.4;transform:scale(.8)}50%{opacity:1;transform:scale(1.2)}}
+.penalty{text-align:center;font-family:'Bungee',sans-serif;font-size:15px;color:var(--c);
+  background:rgba(0,0,0,.25);border:1px solid var(--c);border-radius:14px;padding:10px;margin:6px 0 12px;
+  animation:shake .4s;}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+
+/* mätaren större och tydligare */
+.meter{position:relative;height:30px;border-radius:15px;}
+.meter span{line-height:30px;font-size:13px;}
+
+/* poängsiffra i bordslägets mitt */
+.coreLive{text-align:center;}
+.corePts{font-family:'Bungee',sans-serif;font-size:44px;line-height:1;color:var(--sun);}
+.coreLive small{font-size:11px;letter-spacing:.2em;text-transform:uppercase;opacity:.6;}
+.coreLive.pen .corePts{animation:shake .4s;}
+
 /* --- laddning --- */
 .loadWrap{text-align:center;padding:22px 0 10px;}
 .loadNum{font-family:'Bungee',sans-serif;font-size:52px;color:var(--sun);line-height:1;}
@@ -209,7 +260,8 @@ a{color:inherit;}
 .q em{display:block;font-style:normal;color:var(--sun);margin-top:2px;}
 
 /* --- buzzers (vanligt läge) --- */
-.buzzers{display:grid;gap:9px;}
+.buzzers{display:grid;gap:11px;}
+.panel.fill .buzzers{flex:1;align-content:stretch;}
 .buzzers.n1{grid-template-columns:1fr;}
 .buzzers.n2{grid-template-columns:1fr 1fr;}
 .buzzers.n3{grid-template-columns:1fr 1fr;}
@@ -219,42 +271,36 @@ a{color:inherit;}
 .buzzers.n5 .buzz:nth-child(5){grid-column:span 2;}
 .buzzers.n6{grid-template-columns:1fr 1fr;}
 .buzz{
-  padding:22px 8px;border-radius:20px;font-family:'Bungee',sans-serif;font-size:16px;color:var(--ink);
-  box-shadow:0 5px 0 rgba(0,0,0,.4);transition:transform .08s,box-shadow .08s,opacity .2s,filter .2s;
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.buzz small{display:block;font-family:'Space Mono',monospace;font-size:10px;opacity:.65;margin-top:3px;}
-.buzz:active{transform:translateY(4px);box-shadow:0 1px 0 rgba(0,0,0,.4);}
+  padding:30px 8px;min-height:76px;border-radius:22px;font-family:'Bungee',sans-serif;font-size:19px;color:var(--ink);
+  box-shadow:0 6px 0 rgba(0,0,0,.4);transition:transform .08s,box-shadow .08s,opacity .2s,filter .2s;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;}
+.buzz small{display:block;font-family:'Space Mono',monospace;font-size:12px;opacity:.65;margin-top:4px;}
+.buzz:active{transform:translateY(5px);box-shadow:0 1px 0 rgba(0,0,0,.4);}
 .buzz.out{opacity:.28;filter:grayscale(1);box-shadow:none;}
 
 /* --- bordsläge: bräda med knappar runt om --- */
-.board{position:relative;width:100%;aspect-ratio:1/1;margin:2px 0 4px;border-radius:22px;
+.board{position:relative;width:100%;aspect-ratio:1/1.15;max-height:70dvh;margin:6px auto 6px;border-radius:22px;
   background:radial-gradient(circle at 50% 50%,rgba(255,255,255,.05),rgba(0,0,0,.18));
   border:1px solid rgba(255,255,255,.12);touch-action:none;}
+.panel.fill .board{flex:1;}
 .arrangeBoard{border-style:dashed;border-color:rgba(255,255,255,.25);}
 .boardCore{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;
   font-family:'Bungee',sans-serif;font-size:15px;opacity:.4;letter-spacing:.04em;}
 .boardCore small{font-family:'Space Grotesk',sans-serif;font-size:11px;font-weight:400;opacity:.8;}
-/* central omslagsbräda i spelläge */
-.boardCover{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
-  width:46%;aspect-ratio:1/1;border-radius:14px;overflow:hidden;background:var(--ink3);
-  box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),0 8px 24px -8px rgba(0,0,0,.7);}
-.boardCover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:saturate(.9) blur(1px);transition:filter .5s;}
-.boardCover.open img{filter:none;}
-.grid.small .tile{font-size:11px;}
-.boardMid{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:52%;
+.boardMid{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:44%;
   display:flex;align-items:center;justify-content:center;pointer-events:none;}
 .boardMid>*{pointer-events:auto;}
-.coreBtn{width:100%;padding:16px 8px;border-radius:16px;font-family:'Bungee',sans-serif;font-size:15px;
-  color:var(--ink);background:linear-gradient(170deg,#fff,var(--pink));box-shadow:0 5px 0 rgba(0,0,0,.35);}
+.coreBtn{width:100%;padding:22px 10px;border-radius:18px;font-family:'Bungee',sans-serif;font-size:17px;
+  color:var(--ink);background:linear-gradient(170deg,#fff,var(--pink));box-shadow:0 6px 0 rgba(0,0,0,.35);}
 .coreBtn:active{transform:translateY(3px);box-shadow:0 2px 0 rgba(0,0,0,.35);}
 .coreHint{font-size:12px;text-align:center;opacity:.55;line-height:1.4;}
-.coreReveal{width:150%;}
 /* knapp absolut placerad + roterad mot spelaren */
 .buzz.abs{position:absolute;transform:translate(-50%,-50%) rotate(var(--rot,0deg));
-  width:31%;min-height:58px;padding:12px 6px;font-size:13px;border-radius:16px;
+  width:34%;min-height:70px;padding:14px 8px;font-size:15px;border-radius:18px;
   display:flex;align-items:center;justify-content:center;text-align:center;z-index:2;}
 .buzz.abs .bwrap{display:block;line-height:1.05;}
-.buzz.abs small{margin-top:2px;}
+.buzz.abs small{margin-top:3px;font-size:11px;}
 .buzz.abs:active{transform:translate(-50%,-50%) rotate(var(--rot,0deg)) scale(.94);}
 .buzz.abs.drag{cursor:grab;touch-action:none;}
 .buzz.abs.grab{z-index:5;filter:brightness(1.08);box-shadow:0 8px 18px -4px rgba(0,0,0,.6);}
@@ -275,6 +321,10 @@ a{color:inherit;}
 .clock{height:6px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden;margin-bottom:12px;}
 .clock i{display:block;height:100%;background:var(--pink);transition:width .25s linear;}
 .opts{display:grid;gap:9px;}
+.opts.big-opts{gap:12px;}
+.panel.fill .opts.big-opts{flex:1;align-content:stretch;}
+.opts.big-opts .opt{padding:20px 18px;font-size:17px;font-weight:700;text-align:center;
+  display:flex;align-items:center;justify-content:center;min-height:64px;}
 .opt{width:100%;text-align:left;padding:15px 15px;border-radius:16px;font-size:15px;font-weight:500;
   background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.17);transition:transform .1s,background .2s,opacity .2s;}
 .opt:active{transform:scale(.985);}
@@ -348,7 +398,7 @@ a{color:inherit;}
 <body>
 
 <div class="head">
-  <div class="version">v0.5</div>
+  <div class="version">v0.6</div>
   <div class="wordmark">Musikquiz</div>
   <div class="sub">Världens bästa spellista 🤪✨ · 76 låtar</div>
 </div>
@@ -357,7 +407,7 @@ a{color:inherit;}
 
 <div class="foot">
   Ljud: Spotify Premium / Deezer · omslag: Spotify<br>
-  build 2026-07-24 · v0.5
+  build 2026-07-24 · v0.6
 </div>
 
 <script>
@@ -456,11 +506,18 @@ const TRACKS = RAW.map((r,i)=>({
 /* ============================================================
    2. SPELREGLER
    ============================================================ */
-const TILES = 16, TILE_MS = 1100;
+const TILES = 16, TILE_MS = 1100;     // (kvar för bakåtkompatibilitet, används ej)
 const MAX_P = 100, MIN_P = 20, PER_TILE = 5;
 const ANSWER_MS = 10000;              // betänketid efter buzz
+const DECAY_MS = 18000;               // tid för poängen att falla 100 -> 20
+const GRACE_MS = 7000;                // extra speltid på minpoäng innan frågan självdör
 const COLORS = ["#FF3E9A","#3FE0E0","#FFD84D","#A78BFA","#7CFF6B","#FF9F45"];
 const pointsFor = r => Math.max(MIN_P, MAX_P - r*PER_TILE);
+/* Poäng utifrån hur länge låten spelat (ms sedan start) */
+function pointsAt(ms){
+  const p = MAX_P - (MAX_P - MIN_P) * (ms / DECAY_MS);
+  return Math.max(MIN_P, Math.round(p));
+}
 
 /* ============================================================
    3. SMÅ HJÄLPARE
@@ -791,11 +848,13 @@ const S = {
   roundLen:10,
   positions:null,        // [{x,y}] normaliserade 0..1 per spelare, i bordsläge
   questions:[], qi:0,
-  revealed:0,
+  points:MAX_P,          // aktuell poäng medan låten spelar (faller med tiden)
+  playStart:0,           // tidsstämpel då låten började
   phase:"idle",          // idle | playing | answering | revealed
   buzzer:-1,
   locked:[],
   lastPoints:0,
+  penalty:null,          // {who, amount} senaste felavdrag, visas kort
   loadDone:0, loadTotal:0, loadMsg:"",
   audioFail:false,
   audioMsg:"",
@@ -805,9 +864,10 @@ const S = {
   showDevices:false,
   source:null            // "spotify" | "deezer" | null, gäller aktuell fråga
 };
-let tileTimer=null, clockTimer=null, clockLeft=0;
+let tileTimer=null, clockTimer=null, clockLeft=0, countTimer=null;
 
-function clearTimers(){ clearTimeout(tileTimer); clearInterval(clockTimer); tileTimer=clockTimer=null; }
+function clearTimers(){ clearTimeout(tileTimer); clearInterval(clockTimer); clearInterval(countTimer);
+  tileTimer=clockTimer=countTimer=null; }
 
 /* Stoppar bägge ljudvägarna oavsett vilken som är igång */
 function stopAudio(){
@@ -819,6 +879,9 @@ function stopAudio(){
    7. VYER
    ============================================================ */
 function render(){
+  const playing = (S.screen === "play" || S.screen === "arrange");
+  document.body.classList.toggle("playing-screen", playing);
+  app.classList.toggle("fill", playing);
   if(S.screen==="setup")   return viewSetup();
   if(S.screen==="arrange") return viewArrange();
   if(S.screen==="loading") return viewLoading();
@@ -1183,10 +1246,10 @@ function viewLoading(){
 /* ---- 7c. Spelvyn ---- */
 function startQuestion(){
   clearTimers(); stopAudio();
-  S.revealed = 0; S.phase = "idle"; S.buzzer = -1; S.locked = []; S.lastPoints = 0;
+  S.points = MAX_P; S.playStart = 0;
+  S.phase = "idle"; S.buzzer = -1; S.locked = []; S.lastPoints = 0; S.penalty = null;
   const q = S.questions[S.qi];
   S.audioMsg = "";
-  // Källa för just den här frågan: Spotify om påslaget + enhet, annars Deezer
   S.source = (S.spotifyOn && S.deviceId) ? "spotify" : (q.preview ? "deezer" : null);
   if(S.source === "deezer"){ audio.src = q.preview; try{ audio.load(); }catch(e){} }
   render();
@@ -1195,7 +1258,7 @@ function startQuestion(){
 async function beginPlayback(){
   const q = S.questions[S.qi];
   S.phase = "playing";
-  tickTile();
+  startCountdown();
   render();
 
   if(S.source === "spotify"){
@@ -1234,19 +1297,32 @@ async function beginPlayback(){
   render();
 }
 
-function tickTile(){
-  clearTimeout(tileTimer);
-  tileTimer = setTimeout(()=>{
+/* Poängnedräkning medan låten spelar. Uppdaterar mätaren direkt i DOM
+   (inget helomrit) så att buzz-tryck aldrig missas mitt i en render. */
+function startCountdown(){
+  clearInterval(countTimer);
+  if(!S.playStart) S.playStart = Date.now();
+  countTimer = setInterval(()=>{
     if(S.phase !== "playing") return;
-    S.revealed++;
-    if(S.revealed >= TILES){ endQuestion(null); return; }
-    render(); tickTile();
-  }, TILE_MS);
+    const elapsed = Date.now() - S.playStart;
+    S.points = pointsAt(elapsed);
+    const num = document.getElementById("ptsNum");
+    const fill = document.getElementById("meterFill");
+    const lbl = document.getElementById("meterTxt");
+    if(num) num.textContent = S.points;
+    const pct = Math.min(100, elapsed / DECAY_MS * 100);
+    if(fill) fill.style.width = pct + "%";
+    if(lbl) lbl.textContent = S.points + " p";
+    if(elapsed >= DECAY_MS + GRACE_MS){ endQuestion(null); }
+  }, 200);
 }
 
 function onBuzz(i){
   if(S.phase !== "playing" || S.locked.indexOf(i) >= 0) return;
-  clearTimeout(tileTimer); stopAudio();
+  clearInterval(countTimer); stopAudio();
+  S.penalty = null;
+  // Frys poängen vid tryckögonblicket
+  S.points = pointsAt(Date.now() - S.playStart);
   S.buzzer = i; S.phase = "answering";
   clockLeft = ANSWER_MS;
   clearInterval(clockTimer);
@@ -1263,11 +1339,17 @@ function onAnswer(opt){
   const q = S.questions[S.qi];
   const right = opt !== null && opt === q.correct;
   if(right){
-    const p = pointsFor(S.revealed);
+    const p = S.points;
     S.scores[S.buzzer] += p;
     S.lastPoints = p;
     endQuestion(S.buzzer);
   } else {
+    // Fel svar: minus lika mycket som rätt hade gett, men aldrig under noll
+    const pen = (opt !== null) ? S.points : 0;   // utgången tid = inget avdrag
+    if(pen > 0){
+      S.scores[S.buzzer] = Math.max(0, S.scores[S.buzzer] - pen);
+      S.penalty = { who: S.buzzer, amount: pen };
+    }
     S.locked.push(S.buzzer);
     S.buzzer = -1;
     if(S.locked.length >= S.playerCount){ endQuestion(null); return; }
@@ -1278,7 +1360,7 @@ function onAnswer(opt){
     } else if(S.source === "deezer"){
       try{ const p=audio.play(); if(p&&p.catch)p.catch(()=>{}); }catch(e){}
     }
-    tickTile(); render();
+    startCountdown(); render();
   }
 }
 
@@ -1302,40 +1384,41 @@ function viewPlay(){
   return S.tableMode ? viewPlayTable() : viewPlayLinear();
 }
 
+/* Etikett på spela-knappen efter vald ljudkälla */
+function playLabel(q){
+  const src = (S.spotifyOn && S.deviceId) ? "spotify" : (q.preview ? "deezer" : null);
+  return src==="spotify" ? "▶ Spela på "+esc(S.deviceName||"Spotify")
+       : src==="deezer"  ? "▶ Spela låten"
+       : "▶ Nästa (inget ljud)";
+}
+
 /* ---- 7c-1. Vanligt läge (alla tittar åt samma håll) ---- */
 function viewPlayLinear(){
   const q = S.questions[S.qi];
-  const open = S.phase === "revealed";
-  const shown = new Set(q.order.slice(0, S.revealed));
-  const tiles = Array.from({length:TILES},(_,k)=>
-    `<div class="tile ${open||shown.has(k)?"gone":""}"><span>♪</span></div>`).join("");
-
   let body = "";
 
   if(S.phase === "idle"){
-    const src = (S.spotifyOn && S.deviceId) ? "spotify" : (q.preview ? "deezer" : null);
-    const label = src==="spotify" ? "▶ Spela på "+esc(S.deviceName||"Spotify")
-                : src==="deezer"  ? "▶ Spela klippet"
-                : "▶ Nästa (inget ljud)";
-    body = `<button class="big pinkish" id="playBtn">${label}</button>
-            ${src ? "" : `<div class="note">Inget ljudklipp hittades för den här låten — kör på bara omslaget.</div>`}`;
+    body = `<button class="playHero" id="playBtn">${playLabel(q)}</button>`;
   }
 
   if(S.phase === "playing"){
-    body = `<div class="buzzers n${S.playerCount}" id="bz">
+    body = `
+      ${S.penalty ? `<div class="penalty" style="--c:${COLORS[S.penalty.who]}">${esc(S.names[S.penalty.who])} svarade fel · −${S.penalty.amount} p</div>`
+                  : `<div class="nowPlaying"><span class="eqDot"></span> Spelar nu — buzza när du vet!</div>`}
+      <div class="buzzers n${S.playerCount}" id="bz">
       ${Array.from({length:S.playerCount},(_,i)=>`
         <button class="buzz ${S.locked.indexOf(i)>=0?"out":""}" data-i="${i}"
           style="background:linear-gradient(170deg,#fff,${COLORS[i]})">
           ${esc(S.names[i])}<small>${S.scores[i]} p</small>
         </button>`).join("")}
-    </div>`;
+      </div>`;
   }
 
   if(S.phase === "answering"){
     body = `
-      <div class="who" style="color:${COLORS[S.buzzer]}">${esc(S.names[S.buzzer])} svarar!</div>
+      <div class="who" style="color:${COLORS[S.buzzer]}">${esc(S.names[S.buzzer])} svarar — ${S.points} p på spel</div>
       <div class="clock"><i id="clockFill" style="width:100%"></i></div>
-      <div class="opts" id="opts">
+      <div class="opts big-opts" id="opts">
         ${q.options.map(o=>`<button class="opt" data-o="${esc(o)}">${esc(o)}</button>`).join("")}
       </div>`;
   }
@@ -1346,15 +1429,7 @@ function viewPlayLinear(){
 
   app.innerHTML = `
     ${statusHTML()}
-    <div class="cover ${open?"open":""}">
-      <img src="${q.track.cover}" alt="" draggable="false" onerror="this.style.display='none'">
-      <div class="grid">${tiles}</div>
-      <div class="eq ${S.phase==="playing"?"on":""}"><b></b><b></b><b></b><b></b><b></b></div>
-    </div>
-    <div class="meter">
-      <i style="width:${S.revealed/TILES*100}%"></i>
-      <span>${S.phase==="revealed" ? "\u00A0" : pointsFor(S.revealed)+" p kvar"}</span>
-    </div>
+    ${S.phase==="revealed" ? "" : pointMeter()}
     ${S.audioMsg ? `<div class="audioMsg">${esc(S.audioMsg)}</div>` : ""}
     <h2 class="q">${esc(q.prompt)}${q.hint?`<em>${esc(q.hint)}</em>`:""}</h2>
     ${body}
@@ -1365,13 +1440,19 @@ function viewPlayLinear(){
 /* ---- 7c-2. Bordsläge: knappar runt en central bräda ---- */
 function viewPlayTable(){
   const q = S.questions[S.qi];
-  const open = S.phase === "revealed";
-  const shown = new Set(q.order.slice(0, S.revealed));
-  const tiles = Array.from({length:TILES},(_,k)=>
-    `<div class="tile ${open||shown.has(k)?"gone":""}"><span>♪</span></div>`).join("");
-  const pos = S.positions || (S.positions = loadPositions(S.playerCount));
 
-  // Buzzers visas när musiken rullar; annars är de kvar men inaktiva/dimmade
+  // Facit visas i vanlig, upprätt helskärm — inte inklämt i brädan
+  if(S.phase === "revealed"){
+    app.innerHTML = `
+      ${statusHTML()}
+      <h2 class="q center">${esc(q.prompt)}</h2>
+      ${revealBody(q)}
+    `;
+    wirePlay();
+    return;
+  }
+
+  const pos = S.positions || (S.positions = loadPositions(S.playerCount));
   const showBuzz = (S.phase === "playing");
   const buzzers = pos.map((p,i)=>{
     const rot = rotationFor(p);
@@ -1383,46 +1464,43 @@ function viewPlayTable(){
     </button>`;
   }).join("");
 
-  // Mittinnehåll beror på fas
   let core = "";
   if(S.phase === "idle"){
-    const src = (S.spotifyOn && S.deviceId) ? "spotify" : (q.preview ? "deezer" : null);
-    const label = src==="spotify" ? "▶ Spela" : src==="deezer" ? "▶ Spela klippet" : "▶ Nästa";
-    core = `<button class="coreBtn" id="playBtn">${label}</button>`;
+    core = `<button class="coreBtn" id="playBtn">${playLabel(q)}</button>`;
   } else if(S.phase === "answering"){
-    // Svarsrutan roteras mot spelaren som tryckte
     const rot = rotationFor(pos[S.buzzer]);
     core = `<div class="answerBox" style="--rot:${rot}deg;border-color:${COLORS[S.buzzer]}">
-      <div class="who" style="color:${COLORS[S.buzzer]}">${esc(S.names[S.buzzer])}</div>
+      <div class="who" style="color:${COLORS[S.buzzer]}">${esc(S.names[S.buzzer])} · ${S.points} p</div>
       <div class="clock"><i id="clockFill" style="width:100%"></i></div>
       <div class="opts tight" id="opts">
         ${q.options.map(o=>`<button class="opt" data-o="${esc(o)}">${esc(o)}</button>`).join("")}
       </div>
     </div>`;
-  } else if(S.phase === "revealed"){
-    core = `<div class="coreReveal">${revealBody(q)}</div>`;
   } else {
-    core = `<div class="coreHint">${S.audioMsg ? esc(S.audioMsg) : "Först på knappen får svara"}</div>`;
+    core = S.penalty
+      ? `<div class="coreLive pen"><div class="corePts" style="color:${COLORS[S.penalty.who]}">−${S.penalty.amount}</div><small>${esc(S.names[S.penalty.who])} fel</small></div>`
+      : `<div class="coreLive"><div class="corePts" id="ptsNum">${S.points}</div><small>poäng</small></div>`;
   }
 
   app.innerHTML = `
     ${statusHTML()}
-    <div class="board playBoard ${open?"open":""}" id="board">
-      <div class="boardCover ${open?"open":""}">
-        <img src="${q.track.cover}" alt="" draggable="false" onerror="this.style.display='none'">
-        <div class="grid small">${tiles}</div>
-        <div class="eq ${S.phase==="playing"?"on":""}"><b></b><b></b><b></b><b></b><b></b></div>
-      </div>
+    <div class="board playBoard" id="board">
       <div class="boardMid">${core}</div>
       ${buzzers}
     </div>
-    <div class="meter">
-      <i style="width:${S.revealed/TILES*100}%"></i>
-      <span>${S.phase==="revealed" ? "\u00A0" : pointsFor(S.revealed)+" p kvar"}</span>
-    </div>
+    ${pointMeter()}
     <div class="qMini">${esc(q.prompt)}${q.hint?" "+esc(q.hint):""}</div>
   `;
   wirePlay();
+}
+
+/* Poängmätaren (faller med tiden medan låten spelar) */
+function pointMeter(){
+  const pct = S.playStart ? Math.min(100, (Date.now()-S.playStart)/DECAY_MS*100) : 0;
+  return `<div class="meter">
+    <i id="meterFill" style="width:${pct}%"></i>
+    <span id="meterTxt">${S.phase==="idle" ? MAX_P+" p" : S.points+" p"}</span>
+  </div>`;
 }
 
 function statusHTML(){
@@ -1434,16 +1512,15 @@ function statusHTML(){
 
 function revealBody(q){
   const deezer = q.deezer;
+  const won = S.winner!==null && S.winner!==undefined && S.winner>=0;
   return `
-    <div class="opts">
+    <div class="opts big-opts">
       ${q.options.map(o=>`<button class="opt ${o===q.correct?"right":"dim"}" disabled>${esc(o)}</button>`).join("")}
     </div>
     <div class="reveal">
       <div class="rvTrack"><b>${esc(q.track.title)}</b><span>${esc(q.track.artists)}</span></div>
-      <div class="rvPts">
-        ${S.winner!==null && S.winner!==undefined && S.winner>=0
-          ? `+${S.lastPoints} p<em>till ${esc(S.names[S.winner])}</em>`
-          : `Ingen fick den<em>0 p</em>`}
+      <div class="rvPts ${won?"":"none"}">
+        ${won ? `+${S.lastPoints} p<em>till ${esc(S.names[S.winner])}</em>` : `Ingen fick den<em>0 p</em>`}
       </div>
       <div class="links">
         <a href="${q.track.spotify}" target="_blank" rel="noreferrer">Spotify ↗</a>
