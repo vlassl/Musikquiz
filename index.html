@@ -13,7 +13,7 @@
 <!--
 ================================================================
   MUSIKQUIZ — "Världens bästa spellista 🤪✨"
-  v0.6 — 2026-07-24
+  v0.9 — 2026-07-24
   Fristående single-file HTML. Ingen server, ingen inloggning,
   inget bygglsteg. Ladda upp som index.html på GitHub Pages.
 
@@ -90,6 +90,38 @@
         och alternativ (big-opts), storre spela-knapp (playHero).
    R18. Bordslagets facit renderas nu i upprätt helskarm istallet for
         inklamt i mitten av bradan (buggen i v0.5).
+
+  Nytt i v0.7:
+   R19. EGEN SPELLISTA: klistra in en Spotify-spellistlank sa byggs
+        quizet av den listan. Standardlistan ligger kvar som default.
+        Kraver Spotify-inloggning (ingen inloggningsfri vag finns att
+        lasa en Spotify-spellista i webblasaren).
+   R20. Anvander NYA endpointen /playlists/{id}/items (gamla /tracks
+        ger 403 efter mars 2026-migrationen). Falten heter nu
+        items[].item i stallet for tracks[].track - bade nya och gamla
+        formatet stods for sakerhets skull. Paginerar 100 at gangen.
+   R21. TRACKS/ARTISTS gjorda utbytbara (let). setTracks/resetTracks.
+        makeQuestion tal nu sma/enformiga listor (fyller upp alternativ)
+        och saknade omslag (imgKey/cover kan vara null).
+   R22. Underrubriken visar aktiv spellista + antal latar.
+
+  Nytt i v0.8:
+   R23. SVARSSPARR: efter en buzz ar svarsknapparna last i 1 sekund
+        (S.answerLock) sa att en granne som tryckte pa buzzern strax
+        efter inte rakar svara at den som faktiskt buzzade. En liten
+        "gor dig redo"-matare fylls under sekunden, betanketidsklockan
+        startar forst nar sparren slapper (full tid kvar). onAnswer
+        och klickhanteraren ignorerar tryck medan sparren ar aktiv.
+
+  Nytt i v0.9:
+   R24. SJALVLAKANDE DEEZER: nar ett klipp inte gar att ladda
+        (NotSupportedError = utgangen/trasig eller CORS-strikt URL)
+        slanger appen den cachade URL:en, hamtar en farsk fran Deezer
+        och forsoker igen automatiskt - i stallet for "Tryck en gang
+        till" (som spelade samma doda URL). Ny funktion playDeezer().
+        Globala audio-error-lyssnaren tystad sa den inte skriver over
+        aterhamtningens meddelande. resolvePreview(track, force) kan nu
+        kringga cachen.
 
   Roadmap (ej byggt):
    9. Svårighetsgrad: distraktorer från samma artist/genre.
@@ -319,6 +351,13 @@ body.playing-screen .sub{display:none;}
 /* --- svarsalternativ --- */
 .who{text-align:center;font-family:'Bungee',sans-serif;font-size:17px;margin:2px 0 10px;}
 .clock{height:6px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden;margin-bottom:12px;}
+.readyBar{height:6px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden;margin-bottom:4px;}
+.readyBar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--sun),var(--pink));
+  animation:readyFill 1s linear forwards;}
+@keyframes readyFill{from{width:0}to{width:100%}}
+.readyTxt{text-align:center;font-size:11px;letter-spacing:.14em;text-transform:uppercase;opacity:.6;margin-bottom:10px;}
+.opts.lock{opacity:.55;}
+.opts.lock .opt{filter:grayscale(.4);cursor:not-allowed;}
 .clock i{display:block;height:100%;background:var(--pink);transition:width .25s linear;}
 .opts{display:grid;gap:9px;}
 .opts.big-opts{gap:12px;}
@@ -360,6 +399,19 @@ body.playing-screen .sub{display:none;}
 
 .foot{max-width:470px;margin:16px auto 0;text-align:center;font-size:9px;letter-spacing:.1em;
   text-transform:uppercase;opacity:.35;line-height:1.8;}
+.plpanel{padding:12px;border-radius:16px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);margin-bottom:4px;}
+.plnow{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:10px;}
+.plname{font-weight:700;font-size:15px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.plcount{font-family:'Space Mono',monospace;font-size:11px;opacity:.55;flex:none;}
+.plinput{width:100%;padding:11px 12px;border-radius:12px;font-family:'Space Mono',monospace;font-size:12px;
+  background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.16);color:var(--paper);margin-bottom:8px;}
+.plinput:focus{outline:2px solid var(--cyan);outline-offset:1px;}
+.plbtns{display:flex;gap:8px;align-items:center;}
+.sbtn.plload{flex:1;background:linear-gradient(170deg,#1ed760,#12a851);color:#06210f;border:0;margin-bottom:0;}
+.sbtn.plload[disabled]{opacity:.6;}
+.hint.bad{color:#ffb3d1;opacity:.9;}
+.noimg{width:38px;height:38px;border-radius:8px;flex:none;display:grid;place-items:center;
+  background:var(--ink3);font-size:18px;opacity:.6;}
 .spanel{padding:12px;border-radius:16px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);margin-bottom:4px;}
 .spanel.on{background:linear-gradient(180deg,rgba(63,224,224,.12),rgba(255,255,255,.03));border-color:rgba(63,224,224,.4);}
 .spanel .cid{width:100%;padding:11px 12px;border-radius:12px;font-family:'Space Mono',monospace;font-size:12px;
@@ -398,16 +450,16 @@ body.playing-screen .sub{display:none;}
 <body>
 
 <div class="head">
-  <div class="version">v0.6</div>
+  <div class="version">v0.9</div>
   <div class="wordmark">Musikquiz</div>
-  <div class="sub">Världens bästa spellista 🤪✨ · 76 låtar</div>
+  <div class="sub" id="subline">Världens bästa spellista 🤪✨ · 76 låtar</div>
 </div>
 
 <main class="panel" id="app"></main>
 
 <div class="foot">
   Ljud: Spotify Premium / Deezer · omslag: Spotify<br>
-  build 2026-07-24 · v0.6
+  build 2026-07-24 · v0.9
 </div>
 
 <script>
@@ -496,12 +548,27 @@ const RAW = [
 ["abcdefu","GAYLE","GAYLE","57bfb98039e11d9fcb2f4760","4fouWK6XVHhzl78KzQ1UjL"]
 ];
 
-const TRACKS = RAW.map((r,i)=>({
+const DEFAULT_TRACKS = RAW.map((r,i)=>({
   i, title:r[0], artists:r[1], primary:r[2], imgKey:r[3], sid:r[4],
   term: r[5] || (r[0].replace(/\([^)]*\)/g,"").replace(/[–—-]\s*Radio Edit/i,"").trim() + " " + r[2]),
   cover:"https://i.scdn.co/image/ab67616d00001e02"+r[3],
   spotify:"https://open.spotify.com/track/"+r[4]
 }));
+
+/* Aktiv låtlista — byts ut om användaren laddar en egen spellista.
+   ARTISTS härleds ur den och används för distraktorer. */
+let TRACKS = DEFAULT_TRACKS;
+let ARTISTS = Array.from(new Set(TRACKS.map(t=>t.primary)));
+let PLAYLIST_NAME = "Världens bästa spellista 🤪✨";
+
+function setTracks(list, name){
+  TRACKS = list;
+  ARTISTS = Array.from(new Set(TRACKS.map(t=>t.primary)));
+  PLAYLIST_NAME = name || "Egen spellista";
+}
+function resetTracks(){
+  setTracks(DEFAULT_TRACKS, "Världens bästa spellista 🤪✨");
+}
 
 /* ============================================================
    2. SPELREGLER
@@ -581,10 +648,12 @@ function bestMatch(results, track){
 }
 
 /* Deezer-klipp via JSONP. output=jsonp -> inget CORS-problem. */
-async function resolvePreview(track){
+async function resolvePreview(track, force){
   const key = "mq2:prev:"+track.sid;
-  const cached = store(key);
-  if(cached !== null && cached !== undefined) return cached || null;
+  if(!force){
+    const cached = store(key);
+    if(cached !== null && cached !== undefined) return cached || null;
+  }
   try{
     const url = "https://api.deezer.com/search?output=jsonp&limit=12&q="
               + encodeURIComponent(track.term);
@@ -599,6 +668,37 @@ async function resolvePreview(track){
   }
 }
 
+/* Spelar ett Deezer-klipp och läker automatiskt en trasig/utgången URL:
+   vid fel slängs cachen, en färsk URL hämtas och ett nytt försök görs. */
+async function playDeezer(q, alreadyRetried){
+  return new Promise((resolve)=>{
+    let settled = false;
+    const cleanup = ()=>{ audio.removeEventListener("error", onErr); };
+    const onErr = async ()=>{
+      if(settled) return; settled = true; cleanup();
+      if(!alreadyRetried){
+        // Släng den trasiga URL:en och hämta en ny
+        try{ localStorage.removeItem("mq2:prev:"+q.track.sid); }catch(e){}
+        S.audioMsg = "Byter ljudklipp…"; render();
+        const fresh = await resolvePreview(q.track, true);
+        if(fresh){ q.preview = fresh; audio.src = fresh;
+          resolve(await playDeezer(q, true)); return; }
+      }
+      S.audioMsg = "Kunde inte spela ljudklippet för den här låten — kör på utan ljud.";
+      render(); resolve(false);
+    };
+    audio.addEventListener("error", onErr, { once:true });
+    try{
+      audio.currentTime = 0;
+      const p = audio.play();
+      if(p && p.then){
+        p.then(()=>{ if(!settled){ settled = true; cleanup(); S.audioMsg = ""; resolve(true); } })
+         .catch(()=> onErr());
+      }
+    }catch(e){ onErr(); }
+  });
+}
+
 /* OBS: satt ALDRIG crossOrigin har. Apples preview-servrar skickar inte
    alltid Access-Control-Allow-Origin, och da vagrar webblasaren ladda
    klippet helt tyst. Ett <audio> som bara ska spelas upp behover ingen CORS. */
@@ -606,12 +706,9 @@ const audio = new Audio();
 audio.preload = "auto";
 let audioUnlocked = false;
 
-audio.addEventListener("error", () => {
-  const e = audio.error;
-  const txt = e ? ({1:"avbruten",2:"natverksfel",3:"avkodningsfel",4:"formatet stods inte / blockerad"}[e.code] || ("kod "+e.code)) : "okant fel";
-  S.audioMsg = "Ljudet gick inte att ladda: " + txt;
-  if(S.screen === "play") render();
-});
+/* Fel på ljudelementet hanteras numera av playDeezer (som läker cachen
+   och försöker igen). Den globala lyssnaren är därför tyst för att inte
+   skriva över återhämtningens meddelande. */
 audio.addEventListener("playing", () => { S.audioMsg = ""; });
 
 /* ============================================================
@@ -734,8 +831,73 @@ const spotify = {
     const q = deviceId ? ("?device_id="+deviceId) : "";
     await this.api("/me/player/play"+q, "PUT", { uris:["spotify:track:"+trackSid] });
   },
-  async pause(){ try{ await this.api("/me/player/pause","PUT"); }catch(e){} }
+  async pause(){ try{ await this.api("/me/player/pause","PUT"); }catch(e){} },
+
+  /* Hämtar en spellistas namn + låtar. Använder den NYA endpointen
+     /playlists/{id}/items (gamla /tracks ger 403 efter mars 2026).
+     Fälten heter numera items[].item istället för tracks[].track. */
+  async playlist(id){
+    let name = "Egen spellista";
+    try{
+      const meta = await this.api("/playlists/"+id+"?fields=name");
+      if(meta && meta.name) name = meta.name;
+    }catch(e){}
+
+    const out = [];
+    let url = "/playlists/"+id+"/items?limit=100"
+            + "&fields=next,items(item(name,artists(name),id,is_playable))";
+    let guard = 0;
+    while(url && guard++ < 20){
+      const page = await this.api(url);
+      const items = (page && (page.items || page.tracks)) || [];   // stöd båda formaten
+      for(const row of items){
+        const tr = row.item || row.track;                          // nytt vs gammalt fält
+        if(!tr || !tr.id) continue;
+        if(tr.is_playable === false) continue;
+        const artists = (tr.artists||[]).map(a=>a.name);
+        out.push({ title: tr.name, primary: artists[0]||"", artistsArr: artists, sid: tr.id });
+      }
+      // next är en absolut URL; kapa av basen så api() kan användas
+      const next = page && page.next;
+      url = next ? next.replace(/^https:\/\/api\.spotify\.com\/v1/, "") : null;
+    }
+    return { name, tracks: out };
+  }
 };
+
+/* Bygger interna spårobjekt av API-svaret (samma form som DEFAULT_TRACKS) */
+function tracksFromSpotify(rows){
+  return rows.map((r,i)=>({
+    i, title:r.title, artists:r.artistsArr.join(", "), primary:r.primary,
+    imgKey:null, sid:r.sid,
+    term: r.title.replace(/\([^)]*\)/g,"").trim() + " " + r.primary,
+    cover:null,
+    spotify:"https://open.spotify.com/track/"+r.sid
+  }));
+}
+
+/* Plockar spellistans ID ur en länk, URI eller rått ID */
+function parsePlaylistId(input){
+  if(!input) return null;
+  input = input.trim();
+  let m = input.match(/playlist[/:]([A-Za-z0-9]{22})/);      // URL eller spotify:playlist:
+  if(m) return m[1];
+  m = input.match(/^([A-Za-z0-9]{22})$/);                    // rått ID
+  if(m) return m[1];
+  return null;
+}
+
+/* Laddar en egen spellista och gör den aktiv. Returnerar antal låtar. */
+async function loadCustomPlaylist(input){
+  const id = parsePlaylistId(input);
+  if(!id) throw new Error("Kunde inte hitta någon spellista i länken.");
+  if(!spotify.loggedIn() && !(await spotify.refresh())) throw new Error("Logga in med Spotify först.");
+  const { name, tracks } = await spotify.playlist(id);
+  if(!tracks.length) throw new Error("Spellistan verkar tom eller oåtkomlig.");
+  if(tracks.length < 4) throw new Error("Spellistan måste ha minst 4 låtar.");
+  setTracks(tracksFromSpotify(tracks), name);
+  return tracks.length;
+}
 
 /* ---- Ljudtest: visar exakt vilket steg som fallerar ---------- */
 async function runDiag(){
@@ -815,25 +977,39 @@ function clearAudioCache(){
    5. FRÅGEBYGGE
    ============================================================ */
 const TYPES = ["titelFrånOmslag","artistFrånTitel","artistFrånOmslag","titelFrånArtist"];
-const ARTISTS = Array.from(new Set(TRACKS.map(t=>t.primary)));
 
 function makeQuestion(t, type){
   let prompt, hint=null, correct, options;
+  // Artistfrågor kräver minst 4 olika artister; annars byt till titelfråga
+  if((type==="artistFrånOmslag" || type==="artistFrånTitel") && ARTISTS.length < 4){
+    type = (Math.random() < 0.5) ? "titelFrånOmslag" : "titelFrånArtist";
+  }
+  // Hjälpare: fyll upp till 4 alternativ även i små/enformiga spellistor
+  const fill = (arr, poolFn, n=4) => {
+    const set = new Set(arr);
+    const pool = shuffle(poolFn());
+    for(const x of pool){ if(set.size>=n) break; set.add(x); }
+    return Array.from(set);
+  };
+
   if(type==="titelFrånOmslag"){
     prompt = "Vilken låt är det som spelas?"; correct = t.title;
-    options = [correct, ...pick(TRACKS.filter(o=>o.imgKey!==t.imgKey && o.title!==t.title),3).map(o=>o.title)];
+    options = fill([correct, ...pick(TRACKS.filter(o=>o.title!==t.title),3).map(o=>o.title)],
+                   ()=>TRACKS.map(o=>o.title).filter(x=>x!==t.title));
   } else if(type==="artistFrånOmslag"){
     prompt = "Vem är det som sjunger?"; correct = t.primary;
-    options = [correct, ...pick(ARTISTS.filter(a=>a!==t.primary),3)];
+    options = fill([correct, ...pick(ARTISTS.filter(a=>a!==t.primary),3)],
+                   ()=>ARTISTS.filter(a=>a!==t.primary));
   } else if(type==="artistFrånTitel"){
     prompt = "Vem sjunger"; hint = "\u201D"+t.title+"\u201D?"; correct = t.primary;
-    options = [correct, ...pick(ARTISTS.filter(a=>a!==t.primary && !TRACKS.some(o=>o.title===t.title && o.artists.indexOf(a)>=0)),3)];
+    options = fill([correct, ...pick(ARTISTS.filter(a=>a!==t.primary && !TRACKS.some(o=>o.title===t.title && o.artists.indexOf(a)>=0)),3)],
+                   ()=>ARTISTS.filter(a=>a!==t.primary));
   } else {
     prompt = "Vilken av låtarna är med"; hint = t.primary+"?"; correct = t.title;
-    options = [correct, ...pick(TRACKS.filter(o=>o.artists.indexOf(t.primary)<0 && o.title!==t.title),3).map(o=>o.title)];
+    options = fill([correct, ...pick(TRACKS.filter(o=>o.artists.indexOf(t.primary)<0 && o.title!==t.title),3).map(o=>o.title)],
+                   ()=>TRACKS.map(o=>o.title).filter(x=>x!==t.title));
   }
-  return { track:t, type, prompt, hint, correct, options:shuffle(options),
-           order:shuffle(Array.from({length:TILES},(_,k)=>k)) };
+  return { track:t, type, prompt, hint, correct, options:shuffle(options) };
 }
 
 /* ============================================================
@@ -853,6 +1029,7 @@ const S = {
   phase:"idle",          // idle | playing | answering | revealed
   buzzer:-1,
   locked:[],
+  answerLock:false,      // svarsknappar spärrade 1s efter buzz
   lastPoints:0,
   penalty:null,          // {who, amount} senaste felavdrag, visas kort
   loadDone:0, loadTotal:0, loadMsg:"",
@@ -862,12 +1039,16 @@ const S = {
   spotifyOn:false,       // finns giltig Connect-session
   devices:[], deviceId:null, deviceName:null,
   showDevices:false,
+  playlistName:"Världens bästa spellista 🤪✨",
+  playlistCount:76,
+  playlistLoading:false,
+  playlistMsg:"",
   source:null            // "spotify" | "deezer" | null, gäller aktuell fråga
 };
-let tileTimer=null, clockTimer=null, clockLeft=0, countTimer=null;
+let tileTimer=null, clockTimer=null, clockLeft=0, countTimer=null, answerLockTimer=null;
 
 function clearTimers(){ clearTimeout(tileTimer); clearInterval(clockTimer); clearInterval(countTimer);
-  tileTimer=clockTimer=countTimer=null; }
+  clearTimeout(answerLockTimer); tileTimer=clockTimer=countTimer=answerLockTimer=null; }
 
 /* Stoppar bägge ljudvägarna oavsett vilken som är igång */
 function stopAudio(){
@@ -882,6 +1063,8 @@ function render(){
   const playing = (S.screen === "play" || S.screen === "arrange");
   document.body.classList.toggle("playing-screen", playing);
   app.classList.toggle("fill", playing);
+  const sub = document.getElementById("subline");
+  if(sub) sub.textContent = PLAYLIST_NAME + " · " + TRACKS.length + " låtar";
   if(S.screen==="setup")   return viewSetup();
   if(S.screen==="arrange") return viewArrange();
   if(S.screen==="loading") return viewLoading();
@@ -893,8 +1076,11 @@ function render(){
 function viewSetup(){
   const best = store("mq2:best");
   app.innerHTML = `
-    <p class="lead">Låten spelas medan omslaget avslöjas ruta för ruta.
-    Först på buzzern får svara — men fel svar låser ut dig ur frågan.</p>
+    <p class="lead">Gissa låten medan den spelar. Buzza så fort du vet — ju tidigare,
+    desto mer poäng. Men fel svar drar av lika mycket, så håll igen om du är osäker.</p>
+
+    <div class="label">Spellista</div>
+    ${playlistPanel()}
 
     <div class="label">Antal spelare</div>
     <div class="row wrap6" id="pc">
@@ -945,6 +1131,47 @@ function viewSetup(){
   $("#diagBtn").onclick = () => { unlockAudio(); S.diag = []; render(); runDiag(); };
   $("#clrBtn").onclick = clearAudioCache;
   wireSpotifyPanel();
+  wirePlaylistPanel();
+}
+
+/* --- Spellistepanel på startskärmen --- */
+function playlistPanel(){
+  const isDefault = (TRACKS === DEFAULT_TRACKS);
+  return `
+    <div class="plpanel">
+      <div class="plnow">
+        <div class="plname">${esc(PLAYLIST_NAME)}</div>
+        <div class="plcount">${TRACKS.length} låtar${isDefault?" · standard":""}</div>
+      </div>
+      <input class="plinput" id="plUrl" type="text" inputmode="url"
+             placeholder="Klistra in en Spotify-spellistlänk"
+             autocapitalize="off" autocorrect="off" spellcheck="false">
+      <div class="plbtns">
+        <button class="sbtn plload" id="plLoad" ${S.playlistLoading?"disabled":""}>
+          ${S.playlistLoading?"Laddar…":"Ladda spellista"}</button>
+        ${isDefault?"":`<button class="slink" id="plReset">Tillbaka till standard</button>`}
+      </div>
+      ${S.playlistMsg?`<div class="hint ${/kunde|fel|logga|tom|minst/i.test(S.playlistMsg)?"bad":""}">${esc(S.playlistMsg)}</div>`:""}
+      <div class="hint">En egen lista kräver att du loggat in med Spotify nedan. Standardlistan funkar utan inloggning.</div>
+    </div>`;
+}
+
+function wirePlaylistPanel(){
+  const load = $("#plLoad");
+  if(load) load.onclick = async () => {
+    const url = $("#plUrl") ? $("#plUrl").value : "";
+    if(!url.trim()){ S.playlistMsg = "Klistra in en länk först."; render(); return; }
+    S.playlistLoading = true; S.playlistMsg = "Hämtar spellistan från Spotify…"; render();
+    try{
+      const n = await loadCustomPlaylist(url);
+      S.playlistMsg = "Klart! " + n + " låtar laddade.";
+    }catch(err){
+      S.playlistMsg = (err && err.message) ? err.message : "Något gick fel.";
+    }
+    S.playlistLoading = false; render();
+  };
+  const reset = $("#plReset");
+  if(reset) reset.onclick = () => { resetTracks(); S.playlistMsg = ""; render(); };
 }
 
 /* --- Spotify-panel på startskärmen --- */
@@ -1247,7 +1474,7 @@ function viewLoading(){
 function startQuestion(){
   clearTimers(); stopAudio();
   S.points = MAX_P; S.playStart = 0;
-  S.phase = "idle"; S.buzzer = -1; S.locked = []; S.lastPoints = 0; S.penalty = null;
+  S.phase = "idle"; S.buzzer = -1; S.locked = []; S.lastPoints = 0; S.penalty = null; S.answerLock = false;
   const q = S.questions[S.qi];
   S.audioMsg = "";
   S.source = (S.spotifyOn && S.deviceId) ? "spotify" : (q.preview ? "deezer" : null);
@@ -1272,7 +1499,7 @@ async function beginPlayback(){
       if(prev){
         q.preview = prev; S.source = "deezer";
         audio.src = prev;
-        try{ audio.currentTime = 0; const p = audio.play(); if(p&&p.catch) p.catch(()=>{}); }catch(e){}
+        playDeezer(q);
       } else {
         S.audioMsg = "Ingen ljudkälla fungerade för den här låten.";
         render();
@@ -1282,18 +1509,11 @@ async function beginPlayback(){
   }
 
   if(S.source === "deezer"){
-    try{
-      audio.currentTime = 0;
-      const p = audio.play();
-      if(p && p.catch) p.catch(err => {
-        S.audioMsg = "Webbläsaren stoppade uppspelningen (" + (err && err.name ? err.name : "fel") + "). Tryck en gång till.";
-        render();
-      });
-    }catch(e){ S.audioMsg = "Kunde inte starta ljudet."; }
+    playDeezer(q);
     return;
   }
 
-  S.audioMsg = "Inget ljudklipp för den här låten — kör på omslaget.";
+  S.audioMsg = "Inget ljudklipp för den här låten — kör på utan ljud.";
   render();
 }
 
@@ -1324,17 +1544,28 @@ function onBuzz(i){
   // Frys poängen vid tryckögonblicket
   S.points = pointsAt(Date.now() - S.playStart);
   S.buzzer = i; S.phase = "answering";
-  clockLeft = ANSWER_MS;
+  // Spärra svarsknapparna 1 sekund så att en granne som tryckte strax
+  // efter inte råkar svara åt den som faktiskt buzzade.
+  S.answerLock = true;
+  clearTimeout(answerLockTimer);
   clearInterval(clockTimer);
-  clockTimer = setInterval(()=>{
-    clockLeft -= 250;
-    if(clockLeft <= 0){ onAnswer(null); return; }
-    const el = $("#clockFill"); if(el) el.style.width = (clockLeft/ANSWER_MS*100)+"%";
-  }, 250);
+  answerLockTimer = setTimeout(()=>{
+    if(S.phase !== "answering") return;
+    S.answerLock = false;
+    // Starta betänketidsklockan först nu, så man får hela tiden på sig
+    clockLeft = ANSWER_MS;
+    clockTimer = setInterval(()=>{
+      clockLeft -= 250;
+      if(clockLeft <= 0){ onAnswer(null); return; }
+      const el = $("#clockFill"); if(el) el.style.width = (clockLeft/ANSWER_MS*100)+"%";
+    }, 250);
+    render();
+  }, 1000);
   render();
 }
 
 function onAnswer(opt){
+  if(S.answerLock) return;                 // spärren aktiv – ignorera tryck
   clearInterval(clockTimer); clockTimer = null;
   const q = S.questions[S.qi];
   const right = opt !== null && opt === q.correct;
@@ -1358,7 +1589,7 @@ function onAnswer(opt){
     if(S.source === "spotify"){
       spotify.play(q.track.sid, S.deviceId).catch(()=>{});
     } else if(S.source === "deezer"){
-      try{ const p=audio.play(); if(p&&p.catch)p.catch(()=>{}); }catch(e){}
+      playDeezer(q, true);   // redan spelat en gång; ingen ny cache-läkning behövs
     }
     startCountdown(); render();
   }
@@ -1415,11 +1646,13 @@ function viewPlayLinear(){
   }
 
   if(S.phase === "answering"){
+    const lk = S.answerLock;
     body = `
       <div class="who" style="color:${COLORS[S.buzzer]}">${esc(S.names[S.buzzer])} svarar — ${S.points} p på spel</div>
-      <div class="clock"><i id="clockFill" style="width:100%"></i></div>
-      <div class="opts big-opts" id="opts">
-        ${q.options.map(o=>`<button class="opt" data-o="${esc(o)}">${esc(o)}</button>`).join("")}
+      ${lk ? `<div class="readyBar"><i></i></div><div class="readyTxt">gör dig redo…</div>`
+           : `<div class="clock"><i id="clockFill" style="width:100%"></i></div>`}
+      <div class="opts big-opts ${lk?"lock":""}" id="opts">
+        ${q.options.map(o=>`<button class="opt" data-o="${esc(o)}" ${lk?"disabled":""}>${esc(o)}</button>`).join("")}
       </div>`;
   }
 
@@ -1469,11 +1702,13 @@ function viewPlayTable(){
     core = `<button class="coreBtn" id="playBtn">${playLabel(q)}</button>`;
   } else if(S.phase === "answering"){
     const rot = rotationFor(pos[S.buzzer]);
+    const lk = S.answerLock;
     core = `<div class="answerBox" style="--rot:${rot}deg;border-color:${COLORS[S.buzzer]}">
       <div class="who" style="color:${COLORS[S.buzzer]}">${esc(S.names[S.buzzer])} · ${S.points} p</div>
-      <div class="clock"><i id="clockFill" style="width:100%"></i></div>
-      <div class="opts tight" id="opts">
-        ${q.options.map(o=>`<button class="opt" data-o="${esc(o)}">${esc(o)}</button>`).join("")}
+      ${lk ? `<div class="readyBar"><i></i></div><div class="readyTxt">gör dig redo…</div>`
+           : `<div class="clock"><i id="clockFill" style="width:100%"></i></div>`}
+      <div class="opts tight ${lk?"lock":""}" id="opts">
+        ${q.options.map(o=>`<button class="opt" data-o="${esc(o)}" ${lk?"disabled":""}>${esc(o)}</button>`).join("")}
       </div>
     </div>`;
   } else {
@@ -1535,7 +1770,7 @@ function wirePlay(){
   const board = $("#board");
   if(board) board.onclick = e => { const b=e.target.closest(".buzz[data-i]"); if(b && !b.disabled) onBuzz(+b.dataset.i); };
   if($("#bz")) $("#bz").onclick = e => { const b=e.target.closest("[data-i]"); if(b) onBuzz(+b.dataset.i); };
-  if($("#opts")) $("#opts").onclick = e => { const b=e.target.closest("[data-o]"); if(b) onAnswer(b.dataset.o); };
+  if($("#opts")) $("#opts").onclick = e => { if(S.answerLock) return; const b=e.target.closest("[data-o]"); if(b) onAnswer(b.dataset.o); };
   if($("#nextBtn")) $("#nextBtn").onclick = nextQuestion;
 }
 
@@ -1557,7 +1792,7 @@ function viewResult(){
     <div class="label">Låtarna som spelades</div>
     <ul class="played">
       ${S.questions.map(q=>`
-        <li><img src="${q.track.cover}" alt="" onerror="this.style.visibility='hidden'">
+        <li>${q.track.cover?`<img src="${q.track.cover}" alt="" onerror="this.style.visibility='hidden'">`:`<span class="noimg">♪</span>`}
           <div><b>${esc(q.track.title)}</b><span>${esc(q.track.artists)}</span></div></li>`).join("")}
     </ul>
 
